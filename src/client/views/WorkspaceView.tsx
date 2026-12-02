@@ -1,0 +1,980 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { AlertTriangle, Flame, GitMerge, RotateCw } from 'lucide-react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { toast } from 'sonner';
+import { accessNote, ApiError, burnNote, fetchNote, saveNote, type NoteMetadataResponse } from '../api';
+import { EditorPane } from '../components/EditorPane';
+import { Header } from '../components/Header';
+import { MobileActionSheet } from '../components/MobileActionSheet';
+import { PasswordDialog } from '../components/PasswordDialog';
+import { Sidebar } from '../components/Sidebar';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogTitle,
+} from '../components/ui/AlertDialog';
+import { ttlOptions, useNoteStore, type SavedWorkspace, type TtlPreset } from '../store/noteStore';
+import { decryptWithKey, decryptWorkspaceText, deriveUnlockMaterials, encryptWorkspaceText } from '../utils/crypto';
+import { formatRemaining } from '../utils/time';
+
+type SaveOptions = {
+  passwordOverride?: string;
+  passwordProtectedOverride?: boolean;
+  ttlOverride?: TtlPreset;
+  force?: boolean;
+};
+
+type WorkspaceLoadState =
+  | { status: 'loading' }
+  | { status: 'ready' }
+  | { status: 'burn-confirm'; meta: NoteMetadataResponse }
+  | { status: 'locked'; meta: NoteMetadataResponse }
+  | { status: 'error'; message: string };
+
+type ConflictState = {
+  message: string;
+  currentVersion?: number;
+};
+
+type PasswordDialogState = {
+  open: boolean;
+  mode: 'manage' | 'unlock';
+};
+
+const NOTE_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+const MAX_CIPHERTEXT_LENGTH = 512 * 1024;
+const payloadEncoder = new TextEncoder();
+const LOAD_TOAST_ID = 'workspace-load';
+const SAVE_TOAST_ID = 'workspace-save';
+
+export function WorkspaceView() {
+  const { noteId = '' } = useParams();
+  const navigate = useNavigate();
+  const {
+    tabs,
+    activeId,
+    addTab,
+    closeTab,
+    ensureWorkspace,
+    replaceWorkspace,
+    reset,
+    setActive,
+    updateActive,
+    updateWorkspace,
+  } = useNoteStore();
+  const workspaceTabs = tabs.filter((tab) => tab.noteId === noteId);
+  const active = workspaceTabs.find((tab) => tab.localId === activeId) || workspaceTabs[0];
+  const [loadStates, setLoadStates] = useState<Record<string, WorkspaceLoadState>>({});
+  const [conflictState, setConflictState] = useState<ConflictState | null>(null);
+  const [passwordDialog, setPasswordDialog] = useState<PasswordDialogState>({ open: false, mode: 'manage' });
+  const [passwordError, setPasswordError] = useState('');
+  const [dialogSubmitting, setDialogSubmitting] = useState(false);
+  const [consumingBurn, setConsumingBurn] = useState(false);
+  const [leaveConfirmOpen, setLeaveConfirmOpen] = useState(false);
+  const [refreshConfirmOpen, setRefreshConfirmOpen] = useState(false);
+  const [destroyConfirmOpen, setDestroyConfirmOpen] = useState(false);
+  const [destroying, setDestroying] = useState(false);
+  const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
+  const [tick, setTick] = useState(0);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const loadSeqRef = useRef(0);
+  const saveActionRef = useRef<() => void>(() => {});
+
+  const loadState: WorkspaceLoadState = loadStates[noteId] ?? { status: 'loading' };
+  const isWorkspaceReady = loadState.status === 'ready';
+  const activeTtl = useMemo(() => ttlOptions.find((option) => option.value === active?.ttl) || ttlOptions[2], [active]);
+  const countdown = useMemo(() => {
+    void tick;
+    return formatRemaining(active?.expiresAt);
+  }, [active?.expiresAt, tick]);
+  const canEdit = Boolean(active) && isWorkspaceReady;
+  const canSave = canEdit && active?.saveState !== 'saving';
+  const hasUnsavedChanges = isWorkspaceReady && workspaceTabs.some((tab) => tab.saveState === 'dirty');
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setTick((value) => value + 1), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!noteId || !NOTE_ID_PATTERN.test(noteId)) {
+      navigate('/', { replace: true });
+      return;
+    }
+
+    setConflictState(null);
+    setLeaveConfirmOpen(false);
+    setRefreshConfirmOpen(false);
+    setDestroyConfirmOpen(false);
+    setPasswordDialog((current) => ({ ...current, open: false }));
+    setPasswordError('');
+    setMobileSheetOpen(false);
+    ensureWorkspace(noteId);
+
+    if (loadStates[noteId]?.status === 'ready') {
+      return;
+    }
+
+    const controller = new AbortController();
+    void loadWorkspace(noteId, undefined, controller.signal);
+    return () => {
+      controller.abort();
+      toast.dismiss(LOAD_TOAST_ID);
+    };
+  }, [noteId]);
+
+  useEffect(() => {
+    if (!hasUnsavedChanges) return;
+
+    function handleBeforeUnload(event: BeforeUnloadEvent) {
+      event.preventDefault();
+      event.returnValue = '';
+    }
+
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [hasUnsavedChanges]);
+
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+        event.preventDefault();
+        saveActionRef.current();
+      }
+    }
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
+  if (!active) {
+    return <div className="app-surface grid min-h-screen place-items-center text-slate-500">正在打开工作台...</div>;
+  }
+
+  const activeTab = active;
+
+  function setNoteLoadState(targetNoteId: string, nextState: WorkspaceLoadState) {
+    setLoadStates((current) => ({ ...current, [targetNoteId]: nextState }));
+  }
+
+  function openPasswordDialog(mode: 'manage' | 'unlock') {
+    setPasswordError('');
+    setPasswordDialog({ open: true, mode });
+  }
+
+  function closePasswordDialog() {
+    setPasswordDialog((current) => ({ ...current, open: false }));
+  }
+
+  async function loadWorkspace(targetNoteId: string, password?: string, externalSignal?: AbortSignal) {
+    abortControllerRef.current?.abort();
+    const localController = externalSignal ? null : new AbortController();
+    const signal = externalSignal ?? localController?.signal;
+    if (localController) {
+      abortControllerRef.current = localController;
+    }
+
+    const seq = ++loadSeqRef.current;
+    const isStale = () => Boolean(signal?.aborted) || loadSeqRef.current !== seq;
+
+    setNoteLoadState(targetNoteId, { status: 'loading' });
+    setConflictState(null);
+    setPasswordError('');
+    toast.loading('正在读取云端剪切板...', { id: LOAD_TOAST_ID });
+
+    let lockedMeta: NoteMetadataResponse | null = null;
+
+    try {
+      const note = await fetchNote(targetNoteId, signal);
+      if (isStale()) return;
+
+      if (note.locked) {
+        if (note.password_protected) {
+          lockedMeta = note;
+          if (!password) {
+            setNoteLoadState(targetNoteId, { status: 'locked', meta: note });
+            openPasswordDialog('unlock');
+            toast.info('该剪切板需要密码', { id: LOAD_TOAST_ID });
+            return;
+          }
+
+          const { encKey, authToken } = await deriveUnlockMaterials(
+            targetNoteId,
+            password,
+            note.salt,
+            note.kdf_iterations,
+          );
+          if (isStale()) return;
+
+          const unlocked = await accessNote(targetNoteId, authToken, signal);
+          if (isStale()) return;
+
+          const decrypted = await decryptWithKey(unlocked.ciphertext, unlocked.iv, targetNoteId, encKey);
+          if (isStale()) return;
+
+          const payload = parseWorkspacePayload(decrypted, targetNoteId);
+          replaceWorkspace(targetNoteId, payload, {
+            password,
+            passwordProtected: true,
+            authToken: unlocked.burned ? undefined : authToken,
+            salt: unlocked.burned ? undefined : unlocked.salt,
+            version: unlocked.burned ? 0 : unlocked.version,
+            ttl: unlocked.burn_after_read ? 'burn' : payload.ttl || inferTtlFromDates(unlocked.expires_at, unlocked.updated_at),
+            permission: unlocked.permission,
+            burnAfterRead: unlocked.burn_after_read,
+            createdAt: unlocked.created_at,
+            updatedAt: unlocked.updated_at,
+            expiresAt: unlocked.expires_at,
+            isOwner: true,
+          });
+          setNoteLoadState(targetNoteId, { status: 'ready' });
+          closePasswordDialog();
+          toast.success(unlocked.burned ? '已读取，服务端内容已自动焚毁' : '已读取最新保存内容', { id: LOAD_TOAST_ID });
+          return;
+        }
+
+        if (note.burn_after_read) {
+          setNoteLoadState(targetNoteId, { status: 'burn-confirm', meta: note });
+          toast.warning('该剪切板为阅后即焚，确认后查看', { id: LOAD_TOAST_ID });
+          return;
+        }
+      }
+
+      if (note.locked) {
+        return;
+      }
+
+      const decrypted = await decryptWorkspaceText(note.ciphertext, note.iv, targetNoteId, {
+        salt: note.salt,
+        cryptoVersion: note.crypto_version,
+        kdfIterations: note.kdf_iterations,
+      });
+      if (isStale()) return;
+
+      const payload = parseWorkspacePayload(decrypted, targetNoteId);
+      replaceWorkspace(targetNoteId, payload, {
+        password: undefined,
+        passwordProtected: false,
+        authToken: undefined,
+        salt: note.salt,
+        version: note.version,
+        ttl: payload.ttl || inferTtlFromDates(note.expires_at, note.updated_at),
+        permission: note.permission,
+        burnAfterRead: note.burn_after_read,
+        createdAt: note.created_at,
+        updatedAt: note.updated_at,
+        expiresAt: note.expires_at,
+        isOwner: true,
+      });
+      setNoteLoadState(targetNoteId, { status: 'ready' });
+      closePasswordDialog();
+      toast.success('已读取保存内容', { id: LOAD_TOAST_ID });
+    } catch (error) {
+      if (isStale() || (error instanceof DOMException && error.name === 'AbortError')) {
+        return;
+      }
+
+      if (error instanceof ApiError && error.status === 404) {
+        updateWorkspace(targetNoteId, {
+          version: 0,
+          salt: undefined,
+          authToken: undefined,
+          password: undefined,
+          passwordProtected: false,
+        });
+        setNoteLoadState(targetNoteId, { status: 'ready' });
+        toast.success(`已新建云端剪切板 ${targetNoteId}`, { id: LOAD_TOAST_ID });
+        return;
+      }
+
+      if (password && lockedMeta) {
+        setNoteLoadState(targetNoteId, { status: 'locked', meta: lockedMeta });
+        openPasswordDialog('unlock');
+        if (error instanceof ApiError && error.status === 403) {
+          setPasswordError('云端密码已变更，请输入最新密码');
+          toast.error('云端密码已变更', { id: LOAD_TOAST_ID });
+          return;
+        }
+        const msg =
+          error instanceof ApiError || error instanceof TypeError ? '网络或服务端异常，请稍后重试' : '密码不正确，请重新输入';
+        setPasswordError(msg);
+        toast.error(msg, { id: LOAD_TOAST_ID });
+        return;
+      }
+
+      const errorMessage =
+        error instanceof ApiError
+          ? `读取失败 (${error.status})：${error.message}`
+          : error instanceof TypeError
+            ? '网络连接异常，无法读取云端内容，请重试'
+            : '读取失败：该名称下的数据无法解密，已锁定编辑以防覆盖';
+
+      setPasswordError('');
+      setNoteLoadState(targetNoteId, { status: 'error', message: errorMessage });
+      toast.error(errorMessage, { id: LOAD_TOAST_ID });
+    }
+  }
+
+  async function consumeBurnNote() {
+    if (loadState.status !== 'burn-confirm' || consumingBurn) return;
+    setConsumingBurn(true);
+    toast.loading('正在读取并销毁服务端内容...', { id: LOAD_TOAST_ID });
+
+    try {
+      const unlocked = await accessNote(noteId);
+      const decrypted = await decryptWorkspaceText(unlocked.ciphertext, unlocked.iv, noteId, {
+        salt: unlocked.salt,
+        cryptoVersion: unlocked.crypto_version,
+        kdfIterations: unlocked.kdf_iterations,
+      });
+      const payload = parseWorkspacePayload(decrypted, noteId);
+
+      replaceWorkspace(noteId, payload, {
+        password: undefined,
+        passwordProtected: false,
+        authToken: undefined,
+        salt: undefined,
+        version: 0,
+        ttl: 'burn',
+        permission: unlocked.permission,
+        burnAfterRead: true,
+        createdAt: unlocked.created_at,
+        updatedAt: unlocked.updated_at,
+        expiresAt: unlocked.expires_at,
+        isOwner: true,
+      });
+      setNoteLoadState(noteId, { status: 'ready' });
+      toast.success('已读取，服务端内容已自动焚毁', { id: LOAD_TOAST_ID });
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) {
+        setNoteLoadState(noteId, { status: 'error', message: '该阅后即焚内容已被他人查看销毁或已过期' });
+        toast.error('内容已被查看销毁或已过期', { id: LOAD_TOAST_ID });
+      } else {
+        const message = error instanceof Error ? error.message : '读取失败，请重试';
+        setNoteLoadState(noteId, { status: 'error', message });
+        toast.error(message, { id: LOAD_TOAST_ID });
+      }
+    } finally {
+      setConsumingBurn(false);
+    }
+  }
+
+  async function unlockWorkspace(password: string) {
+    if (loadState.status !== 'locked' || dialogSubmitting) return;
+    const meta = loadState.meta;
+
+    setDialogSubmitting(true);
+    setPasswordError('');
+
+    try {
+      const { encKey, authToken } = await deriveUnlockMaterials(noteId, password, meta.salt, meta.kdf_iterations);
+      const unlocked = await accessNote(noteId, authToken);
+      const decrypted = await decryptWithKey(unlocked.ciphertext, unlocked.iv, noteId, encKey);
+      const payload = parseWorkspacePayload(decrypted, noteId);
+
+      replaceWorkspace(noteId, payload, {
+        password,
+        passwordProtected: true,
+        authToken: unlocked.burned ? undefined : authToken,
+        salt: unlocked.burned ? undefined : unlocked.salt,
+        version: unlocked.burned ? 0 : unlocked.version,
+        ttl: unlocked.burn_after_read ? 'burn' : payload.ttl || inferTtlFromDates(unlocked.expires_at, unlocked.updated_at),
+        permission: unlocked.permission,
+        burnAfterRead: unlocked.burn_after_read,
+        createdAt: unlocked.created_at,
+        updatedAt: unlocked.updated_at,
+        expiresAt: unlocked.expires_at,
+        isOwner: true,
+      });
+      setNoteLoadState(noteId, { status: 'ready' });
+      closePasswordDialog();
+      toast.success(unlocked.burned ? '已解锁读取，服务端内容已自动焚毁' : '已解锁并读取内容', { id: LOAD_TOAST_ID });
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 404) {
+        closePasswordDialog();
+        setNoteLoadState(noteId, { status: 'error', message: '该剪切板已被销毁或已过期' });
+        toast.error('剪切板不存在或已过期', { id: LOAD_TOAST_ID });
+      } else if (error instanceof ApiError && error.status === 403) {
+        setPasswordError('密码不正确，请重新输入');
+        toast.error('密码不正确', { id: LOAD_TOAST_ID });
+      } else if (error instanceof ApiError || error instanceof TypeError) {
+        setPasswordError('网络或服务端异常，请稍后重试');
+        toast.error('网络或服务端异常', { id: LOAD_TOAST_ID });
+      } else {
+        setPasswordError('密码不正确，请重新输入');
+        toast.error('密码不正确', { id: LOAD_TOAST_ID });
+      }
+    } finally {
+      setDialogSubmitting(false);
+    }
+  }
+
+  function updateContent(content: string) {
+    if (!canEdit) return;
+    updateActive({
+      content,
+      saveState: 'dirty',
+      error: undefined,
+    });
+  }
+
+  function updateTitle(title: string) {
+    if (!canEdit) return;
+    updateActive({ title: title.slice(0, 40), saveState: 'dirty', error: undefined });
+  }
+
+  async function saveWorkspace(options: SaveOptions = {}): Promise<boolean> {
+    if (!canEdit) {
+      toast.warning('工作区尚未就绪，暂不可保存');
+      return false;
+    }
+
+    const storeState = useNoteStore.getState();
+    const currentTabs = storeState.tabs.filter((tab) => tab.noteId === noteId);
+    const currentActive = currentTabs.find((tab) => tab.localId === storeState.activeId) || currentTabs[0];
+    if (!currentActive || currentActive.saveState === 'saving') {
+      return false;
+    }
+
+    const ttlValue = options.ttlOverride || currentActive.ttl;
+    const ttl = ttlOptions.find((option) => option.value === ttlValue) || activeTtl;
+    const permission = 'editable';
+    const isPasswordChange = options.passwordProtectedOverride !== undefined || options.passwordOverride !== undefined;
+    const nextPasswordProtected = options.passwordProtectedOverride ?? currentActive.passwordProtected;
+    const nextPassword =
+      options.passwordOverride !== undefined ? options.passwordOverride || undefined : currentActive.password;
+    const reuseSalt = !isPasswordChange && currentActive.version > 0 ? currentActive.salt : undefined;
+
+    const payload: SavedWorkspace = {
+      v: 1,
+      activePageId: currentActive.pageId,
+      passwordProtected: nextPasswordProtected,
+      ttl: ttlValue,
+      tabs: currentTabs.map((tab) => ({
+        pageId: tab.pageId,
+        title: tab.title,
+        content: tab.content,
+      })),
+    };
+    const serializedPayload = JSON.stringify(payload);
+    const plainBytes = payloadEncoder.encode(serializedPayload).byteLength;
+    const estimatedCipherLength = Math.ceil(((plainBytes + 16) * 4) / 3);
+    if (estimatedCipherLength > MAX_CIPHERTEXT_LENGTH) {
+      toast.error('内容超过单次保存上限（约 380 KB），请精简或拆分后再保存');
+      return false;
+    }
+
+    updateWorkspace(currentActive.noteId, { saveState: 'saving', error: undefined });
+    toast.loading('正在保存当前名称下的所有标签...', { id: SAVE_TOAST_ID });
+
+    try {
+      const encrypted = await encryptWorkspaceText(serializedPayload, currentActive.noteId, {
+        password: nextPassword,
+        reuseSalt,
+      });
+      const saved = await saveNote(
+        currentActive.noteId,
+        {
+          ciphertext: encrypted.ciphertext,
+          iv: encrypted.iv,
+          salt: encrypted.salt,
+          crypto_version: encrypted.cryptoVersion,
+          kdf_iterations: encrypted.kdfIterations,
+          ttl_seconds: ttl.seconds,
+          permission,
+          burn_after_read: ttl.burn,
+          password_protected: nextPasswordProtected,
+          auth_token: encrypted.authToken,
+          expected_version: options.force ? undefined : currentActive.version,
+          force: options.force,
+        },
+        currentActive.authToken,
+      );
+
+      setConflictState(null);
+      updateWorkspace(currentActive.noteId, {
+        password: nextPassword,
+        passwordProtected: nextPasswordProtected,
+        authToken: encrypted.authToken,
+        salt: encrypted.salt,
+        version: saved.version,
+        saveState: 'saved',
+        burnAfterRead: saved.burn_after_read,
+        createdAt: saved.created_at,
+        updatedAt: saved.updated_at,
+        expiresAt: saved.expires_at,
+        ttl: ttlValue,
+        permission,
+      });
+      toast.success('保存成功', { id: SAVE_TOAST_ID });
+      return true;
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409) {
+        setConflictState({
+          message: error.message,
+          currentVersion: error.currentVersion,
+        });
+        updateWorkspace(currentActive.noteId, {
+          saveState: 'error',
+          error: error.message,
+        });
+        toast.warning(error.message, { id: SAVE_TOAST_ID });
+        return false;
+      }
+
+      if (error instanceof ApiError && error.status === 403) {
+        const message = '密码验证失败，可能已在其他设备更改密码，请重新加载';
+        updateWorkspace(currentActive.noteId, {
+          saveState: 'error',
+          error: message,
+        });
+        toast.error(message, { id: SAVE_TOAST_ID });
+        return false;
+      }
+
+      const message = error instanceof Error ? error.message : '保存失败';
+      updateWorkspace(currentActive.noteId, {
+        saveState: 'error',
+        error: message,
+      });
+      toast.error(message, { id: SAVE_TOAST_ID });
+      return false;
+    }
+  }
+
+  saveActionRef.current = () => {
+    if (canSave) {
+      void saveWorkspace();
+    }
+  };
+
+  async function saveManagedPassword(password: string) {
+    if (!canEdit || dialogSubmitting) return;
+    setDialogSubmitting(true);
+    try {
+      const saved = await saveWorkspace({ passwordOverride: password, passwordProtectedOverride: true });
+      closePasswordDialog();
+      if (saved) toast.success('访问密码已保存并生效', { id: SAVE_TOAST_ID });
+    } finally {
+      setDialogSubmitting(false);
+    }
+  }
+
+  async function removePassword() {
+    if (!canEdit || dialogSubmitting) return;
+    setDialogSubmitting(true);
+    try {
+      const saved = await saveWorkspace({ passwordOverride: '', passwordProtectedOverride: false });
+      closePasswordDialog();
+      if (saved) toast.success('访问密码已移除', { id: SAVE_TOAST_ID });
+    } finally {
+      setDialogSubmitting(false);
+    }
+  }
+
+  async function copyText() {
+    try {
+      await navigator.clipboard.writeText(activeTab.content);
+      toast.success('内容已复制');
+    } catch {
+      toast.error('复制失败，请检查浏览器剪贴板权限或手动复制');
+    }
+  }
+
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(activeTab.shareUrl);
+      toast.success('完整链接已复制');
+    } catch {
+      toast.error('复制链接失败，请手动复制分享框中的地址');
+    }
+  }
+
+  function download() {
+    const blob = new Blob([activeTab.content], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `netcut-${activeTab.noteId}-${activeTab.pageId.slice(0, 6)}.txt`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    toast.success('已下载 .txt');
+  }
+
+  function addWorkspaceTab() {
+    if (!canEdit) return;
+    const tab = addTab(activeTab.noteId);
+    setActive(tab.localId);
+    toast.info('已在当前名称下新建标签');
+  }
+
+  function updateTtl(ttl: TtlPreset) {
+    if (!canEdit) return;
+    const option = ttlOptions.find((item) => item.value === ttl);
+    updateWorkspace(activeTab.noteId, { ttl, burnAfterRead: Boolean(option?.burn), saveState: 'dirty' });
+    void saveWorkspace({ ttlOverride: ttl });
+  }
+
+  function handleRefresh(skipConfirm = false) {
+    if (loadState.status === 'loading') return;
+    if (!skipConfirm && hasUnsavedChanges) {
+      setRefreshConfirmOpen(true);
+      return;
+    }
+    setRefreshConfirmOpen(false);
+    void loadWorkspace(noteId, activeTab.password);
+  }
+
+  async function destroyWorkspace() {
+    if (destroying) return;
+    setDestroying(true);
+    toast.loading('正在销毁云端剪切板...', { id: SAVE_TOAST_ID });
+
+    try {
+      await burnNote(noteId, activeTab.authToken);
+      setDestroyConfirmOpen(false);
+      abortControllerRef.current?.abort();
+      toast.dismiss(LOAD_TOAST_ID);
+      toast.success('云端剪切板已彻底销毁', { id: SAVE_TOAST_ID });
+      reset();
+      navigate('/');
+    } catch (error) {
+      const message =
+        error instanceof ApiError && error.status === 403
+          ? '密码验证失败，无权销毁该剪切板'
+          : error instanceof Error
+            ? error.message
+            : '销毁失败，请稍后重试';
+      toast.error(message, { id: SAVE_TOAST_ID });
+    } finally {
+      setDestroying(false);
+    }
+  }
+
+  function backHome(skipConfirm = false) {
+    if (!skipConfirm && hasUnsavedChanges) {
+      setLeaveConfirmOpen(true);
+      return;
+    }
+    setLeaveConfirmOpen(false);
+    abortControllerRef.current?.abort();
+    toast.dismiss(LOAD_TOAST_ID);
+    toast.dismiss(SAVE_TOAST_ID);
+    reset();
+    navigate('/');
+  }
+
+  const editorPlaceholder =
+    loadState.status === 'loading'
+      ? '正在读取云端内容...'
+      : loadState.status === 'locked'
+        ? '请输入访问密码后查看并编辑内容'
+        : loadState.status === 'burn-confirm'
+          ? '阅后即焚内容尚未读取，确认后将立即销毁服务端备份'
+          : loadState.status === 'error'
+            ? '加载失败，已锁定编辑以防止覆盖云端数据'
+            : '在此输入或粘贴内容...';
+
+  return (
+    <div className="app-surface min-h-screen text-slate-900">
+      <div className="mx-auto flex min-h-[100svh] w-full max-w-7xl flex-col gap-4 px-3 py-3 sm:gap-6 sm:px-6 sm:py-4 lg:px-8 lg:pb-8">
+        <Header
+          activeId={active.localId}
+          canEdit={canEdit}
+          canSave={canSave}
+          onAdd={addWorkspaceTab}
+          onBack={() => backHome()}
+          onClear={() => updateContent('')}
+          onClose={closeTab}
+          onMore={() => setMobileSheetOpen(true)}
+          onPassword={() => {
+            if (!canEdit) return;
+            setMobileSheetOpen(false);
+            openPasswordDialog('manage');
+          }}
+          onRefresh={() => handleRefresh()}
+          onSave={() => void saveWorkspace()}
+          onSelect={setActive}
+          refreshing={loadState.status === 'loading'}
+          tabs={workspaceTabs}
+        />
+
+        {loadState.status === 'error' ? (
+          <div
+            className="glass-panel flex flex-wrap items-center justify-between gap-3 rounded-2xl border-red-200 bg-red-50/85 px-4 py-3 text-sm text-red-800"
+            role="alert"
+          >
+            <div className="flex items-center gap-2 font-medium">
+              <AlertTriangle className="shrink-0 text-red-600" size={18} />
+              <span>{loadState.message}</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                className="flex h-9 items-center gap-1.5 rounded-xl bg-red-600 px-3 text-xs font-semibold text-white transition hover:bg-red-700"
+                onClick={() => void loadWorkspace(noteId)}
+                type="button"
+              >
+                <RotateCw size={14} />
+                重试加载
+              </button>
+              <button
+                className="glass-button h-9 rounded-xl px-3 text-xs font-semibold text-slate-700"
+                onClick={() => backHome(true)}
+                type="button"
+              >
+                返回首页
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        {conflictState ? (
+          <div
+            className="glass-panel flex flex-wrap items-center justify-between gap-3 rounded-2xl border-amber-200 bg-amber-50/90 px-4 py-3 text-sm text-amber-900"
+            role="alert"
+          >
+            <div className="flex items-center gap-2 font-medium">
+              <GitMerge className="shrink-0 text-amber-600" size={18} />
+              <span>
+                {conflictState.message}
+                {conflictState.currentVersion ? `（云端版本 v${conflictState.currentVersion}）` : ''}
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                className="glass-button h-9 rounded-xl px-3 text-xs font-semibold text-slate-700"
+                onClick={() => void loadWorkspace(noteId, activeTab.password)}
+                type="button"
+              >
+                拉取云端最新
+              </button>
+              <button
+                className="h-9 rounded-xl bg-amber-600 px-3 text-xs font-semibold text-white transition hover:bg-amber-700"
+                onClick={() => void saveWorkspace({ force: true })}
+                type="button"
+              >
+                覆盖云端（强制保存）
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        <main className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_21rem] lg:gap-6">
+          <EditorPane
+            content={activeTab.content}
+            onContentChange={updateContent}
+            placeholder={editorPlaceholder}
+            readonly={!canEdit}
+          />
+          <Sidebar
+            canDestroy={canEdit && activeTab.version > 0}
+            canEdit={canEdit}
+            canSave={canSave}
+            countdown={countdown}
+            onCopyLink={copyLink}
+            onCopyText={copyText}
+            onDestroy={() => setDestroyConfirmOpen(true)}
+            onDownload={download}
+            onSave={() => void saveWorkspace()}
+            onTitleChange={updateTitle}
+            onTtlChange={updateTtl}
+            tab={activeTab}
+            tabCount={workspaceTabs.length}
+          />
+        </main>
+      </div>
+
+      <AlertDialog open={loadState.status === 'burn-confirm'}>
+        <AlertDialogContent>
+          <div className="mb-5 grid size-12 place-items-center rounded-xl bg-red-50 text-red-600">
+            <Flame size={24} />
+          </div>
+          <AlertDialogTitle>阅后即焚内容</AlertDialogTitle>
+          <AlertDialogDescription>
+            剪切板 <span className="font-mono font-semibold text-slate-900">{noteId}</span> 已设置为阅后即焚。点击查看后，服务端将立即销毁该记录，其他人或刷新后将无法再次读取。
+          </AlertDialogDescription>
+          <div className="mt-6 grid gap-2.5">
+            <AlertDialogAction
+              className="w-full bg-red-600 hover:bg-red-700"
+              disabled={consumingBurn}
+              onClick={(event) => {
+                event.preventDefault();
+                void consumeBurnNote();
+              }}
+            >
+              <Flame size={17} />
+              {consumingBurn ? '正在读取并销毁...' : '查看内容（查看后将立即销毁）'}
+            </AlertDialogAction>
+            <AlertDialogCancel className="w-full" disabled={consumingBurn} onClick={() => backHome(true)}>
+              暂不查看，返回首页
+            </AlertDialogCancel>
+          </div>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog onOpenChange={setLeaveConfirmOpen} open={leaveConfirmOpen}>
+        <AlertDialogContent>
+          <div className="mb-5 grid size-12 place-items-center rounded-xl bg-amber-50 text-amber-600">
+            <AlertTriangle size={24} />
+          </div>
+          <AlertDialogTitle>有未保存的修改</AlertDialogTitle>
+          <AlertDialogDescription>
+            当前工作区仍有未保存到云端的改动，离开后这些修改将丢失。
+          </AlertDialogDescription>
+          <div className="mt-6 grid grid-cols-2 gap-2.5">
+            <AlertDialogCancel className="h-11">继续编辑</AlertDialogCancel>
+            <AlertDialogAction className="bg-red-600 hover:bg-red-700" onClick={() => backHome(true)}>
+              放弃并返回首页
+            </AlertDialogAction>
+          </div>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog onOpenChange={setRefreshConfirmOpen} open={refreshConfirmOpen}>
+        <AlertDialogContent>
+          <div className="mb-5 grid size-12 place-items-center rounded-xl bg-amber-50 text-amber-600">
+            <RotateCw size={24} />
+          </div>
+          <AlertDialogTitle>放弃未保存修改并刷新？</AlertDialogTitle>
+          <AlertDialogDescription>
+            从云端拉取最新内容会覆盖当前尚未保存的本地修改。
+          </AlertDialogDescription>
+          <div className="mt-6 grid grid-cols-2 gap-2.5">
+            <AlertDialogCancel className="h-11">取消</AlertDialogCancel>
+            <AlertDialogAction className="bg-amber-600 hover:bg-amber-700" onClick={() => handleRefresh(true)}>
+              放弃并刷新
+            </AlertDialogAction>
+          </div>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog onOpenChange={setDestroyConfirmOpen} open={destroyConfirmOpen}>
+        <AlertDialogContent>
+          <div className="mb-5 grid size-12 place-items-center rounded-xl bg-red-50 text-red-600">
+            <Flame size={24} />
+          </div>
+          <AlertDialogTitle>彻底销毁云端剪切板</AlertDialogTitle>
+          <AlertDialogDescription>
+            确定要立即删除云端工作区 <span className="font-mono font-semibold text-slate-900">{noteId}</span>（含全部标签页）吗？此操作不可撤销。
+          </AlertDialogDescription>
+          <div className="mt-6 grid grid-cols-2 gap-2.5">
+            <AlertDialogCancel className="h-11" disabled={destroying}>
+              取消
+            </AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-red-600 hover:bg-red-700"
+              disabled={destroying}
+              onClick={(event) => {
+                event.preventDefault();
+                void destroyWorkspace();
+              }}
+            >
+              {destroying ? '销毁中...' : '确认彻底销毁'}
+            </AlertDialogAction>
+          </div>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <MobileActionSheet
+        canDestroy={canEdit && activeTab.version > 0}
+        canEdit={canEdit}
+        canSave={canSave}
+        countdown={countdown}
+        onClear={() => updateContent('')}
+        onCopyLink={() => void copyLink()}
+        onCopyText={() => void copyText()}
+        onDestroy={() => setDestroyConfirmOpen(true)}
+        onDownload={download}
+        onOpenChange={setMobileSheetOpen}
+        onPassword={() => {
+          setMobileSheetOpen(false);
+          openPasswordDialog('manage');
+        }}
+        onRefresh={() => handleRefresh()}
+        onSave={() => void saveWorkspace()}
+        onTitleChange={updateTitle}
+        onTtlChange={updateTtl}
+        open={mobileSheetOpen}
+        refreshing={loadState.status === 'loading'}
+        tab={activeTab}
+      />
+
+      <PasswordDialog
+        burnAfterRead={loadState.status === 'locked' ? loadState.meta.burn_after_read : activeTab.burnAfterRead}
+        error={passwordError}
+        hasPassword={activeTab.passwordProtected}
+        mode={passwordDialog.mode}
+        noteId={activeTab.noteId}
+        onCancel={passwordDialog.mode === 'manage' ? closePasswordDialog : () => backHome(true)}
+        onRemove={passwordDialog.mode === 'manage' ? () => void removePassword() : undefined}
+        onSubmit={
+          passwordDialog.mode === 'manage'
+            ? (password) => void saveManagedPassword(password)
+            : (password) => void unlockWorkspace(password)
+        }
+        open={passwordDialog.open}
+        submitting={dialogSubmitting}
+      />
+    </div>
+  );
+}
+
+function parseWorkspacePayload(text: string, noteId: string): SavedWorkspace {
+  try {
+    const parsed = JSON.parse(text) as Partial<SavedWorkspace>;
+    if (parsed.v === 1 && Array.isArray(parsed.tabs)) {
+      return {
+        v: 1,
+        passwordProtected: Boolean(parsed.passwordProtected),
+        ttl: isTtlPreset(parsed.ttl) ? parsed.ttl : undefined,
+        activePageId: parsed.activePageId,
+        tabs: parsed.tabs.map((tab, index) => ({
+          pageId: typeof tab.pageId === 'string' ? tab.pageId : `${noteId}-${index + 1}`,
+          title: typeof tab.title === 'string' ? tab.title : `标签 ${index + 1}`,
+          content: typeof tab.content === 'string' ? tab.content : '',
+        })),
+      };
+    }
+  } catch {
+    // Older saves were a single encrypted text value.
+  }
+
+  return {
+    v: 1,
+    tabs: [{ pageId: `${noteId}-legacy`, title: firstLineTitle(text, '标签 1'), content: text }],
+  };
+}
+
+function isTtlPreset(value: unknown): value is TtlPreset {
+  return value === 'burn' || value === '1h' || value === '1d' || value === '3d' || value === '7d';
+}
+
+function inferTtlFromDates(expiresAt: string | null, updatedAt: string): TtlPreset {
+  if (!expiresAt) return '7d';
+  const expiresMs = Date.parse(`${expiresAt.replace(' ', 'T')}Z`);
+  const updatedMs = Date.parse(`${updatedAt.replace(' ', 'T')}Z`);
+  if (!Number.isFinite(expiresMs) || !Number.isFinite(updatedMs)) return '1d';
+
+  const duration = Math.max(0, expiresMs - updatedMs);
+  const candidates: Array<{ preset: TtlPreset; milliseconds: number }> = [
+    { preset: '1h', milliseconds: 60 * 60 * 1000 },
+    { preset: '1d', milliseconds: 24 * 60 * 60 * 1000 },
+    { preset: '3d', milliseconds: 3 * 24 * 60 * 60 * 1000 },
+    { preset: '7d', milliseconds: 7 * 24 * 60 * 60 * 1000 },
+  ];
+
+  return candidates.reduce((closest, candidate) =>
+    Math.abs(candidate.milliseconds - duration) < Math.abs(closest.milliseconds - duration) ? candidate : closest,
+  ).preset;
+}
+
+function firstLineTitle(content: string, fallback: string): string {
+  const first = content.split(/\r\n|\r|\n/).find((line) => line.trim());
+  if (!first) return fallback;
+  return first.replace(/^#+\s*/, '').slice(0, 30);
+}

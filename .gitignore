@@ -1,0 +1,15 @@
+node_modules/
+.wrangler/
+.wrangler-dev*.log
+wrangler.jsonc
+dist/
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+*.sqlite
+*.sqlite3
+*.db
