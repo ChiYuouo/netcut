@@ -77,11 +77,15 @@ export function WorkspaceView() {
   const [refreshConfirmOpen, setRefreshConfirmOpen] = useState(false);
   const [destroyConfirmOpen, setDestroyConfirmOpen] = useState(false);
   const [destroying, setDestroying] = useState(false);
+  const [copiedText, setCopiedText] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
   const [tick, setTick] = useState(0);
   const abortControllerRef = useRef<AbortController | null>(null);
   const loadSeqRef = useRef(0);
   const saveActionRef = useRef<() => void>(() => {});
+  const copyTextTimerRef = useRef<number | null>(null);
+  const copyLinkTimerRef = useRef<number | null>(null);
 
   const loadState: WorkspaceLoadState = loadStates[noteId] ?? { status: 'loading' };
   const isWorkspaceReady = loadState.status === 'ready';
@@ -96,7 +100,11 @@ export function WorkspaceView() {
 
   useEffect(() => {
     const timer = window.setInterval(() => setTick((value) => value + 1), 30_000);
-    return () => window.clearInterval(timer);
+    return () => {
+      window.clearInterval(timer);
+      if (copyTextTimerRef.current) window.clearTimeout(copyTextTimerRef.current);
+      if (copyLinkTimerRef.current) window.clearTimeout(copyLinkTimerRef.current);
+    };
   }, []);
 
   useEffect(() => {
@@ -109,6 +117,8 @@ export function WorkspaceView() {
     setLeaveConfirmOpen(false);
     setRefreshConfirmOpen(false);
     setDestroyConfirmOpen(false);
+    setCopiedText(false);
+    setCopiedLink(false);
     setPasswordDialog((current) => ({ ...current, open: false }));
     setPasswordError('');
     setMobileSheetOpen(false);
@@ -578,6 +588,9 @@ export function WorkspaceView() {
   async function copyText() {
     try {
       await navigator.clipboard.writeText(activeTab.content);
+      setCopiedText(true);
+      if (copyTextTimerRef.current) window.clearTimeout(copyTextTimerRef.current);
+      copyTextTimerRef.current = window.setTimeout(() => setCopiedText(false), 1600);
       toast.success('内容已复制');
     } catch {
       toast.error('复制失败，请检查浏览器剪贴板权限或手动复制');
@@ -587,6 +600,9 @@ export function WorkspaceView() {
   async function copyLink() {
     try {
       await navigator.clipboard.writeText(activeTab.shareUrl);
+      setCopiedLink(true);
+      if (copyLinkTimerRef.current) window.clearTimeout(copyLinkTimerRef.current);
+      copyLinkTimerRef.current = window.setTimeout(() => setCopiedLink(false), 1600);
       toast.success('完整链接已复制');
     } catch {
       toast.error('复制链接失败，请手动复制分享框中的地址');
@@ -706,7 +722,7 @@ export function WorkspaceView() {
 
         {loadState.status === 'error' ? (
           <div
-            className="glass-panel flex flex-wrap items-center justify-between gap-3 rounded-2xl border-red-200 bg-red-50/85 px-4 py-3 text-sm text-red-800"
+            className="glass-panel ui-banner-enter flex flex-wrap items-center justify-between gap-3 rounded-2xl border-red-200 bg-red-50/85 px-4 py-3 text-sm text-red-800"
             role="alert"
           >
             <div className="flex items-center gap-2 font-medium">
@@ -715,7 +731,7 @@ export function WorkspaceView() {
             </div>
             <div className="flex items-center gap-2">
               <button
-                className="flex h-9 items-center gap-1.5 rounded-xl bg-red-600 px-3 text-xs font-semibold text-white transition hover:bg-red-700"
+                className="flex h-9 items-center gap-1.5 rounded-xl bg-red-600 px-3 text-xs font-semibold text-white hover:bg-red-700"
                 onClick={() => void loadWorkspace(noteId)}
                 type="button"
               >
@@ -735,7 +751,7 @@ export function WorkspaceView() {
 
         {conflictState ? (
           <div
-            className="glass-panel flex flex-wrap items-center justify-between gap-3 rounded-2xl border-amber-200 bg-amber-50/90 px-4 py-3 text-sm text-amber-900"
+            className="glass-panel ui-banner-enter flex flex-wrap items-center justify-between gap-3 rounded-2xl border-amber-200 bg-amber-50/90 px-4 py-3 text-sm text-amber-900"
             role="alert"
           >
             <div className="flex items-center gap-2 font-medium">
@@ -754,7 +770,7 @@ export function WorkspaceView() {
                 拉取云端最新
               </button>
               <button
-                className="h-9 rounded-xl bg-amber-600 px-3 text-xs font-semibold text-white transition hover:bg-amber-700"
+                className="h-9 rounded-xl bg-amber-600 px-3 text-xs font-semibold text-white hover:bg-amber-700"
                 onClick={() => void saveWorkspace({ force: true })}
                 type="button"
               >
@@ -775,6 +791,8 @@ export function WorkspaceView() {
             canDestroy={canEdit && activeTab.version > 0}
             canEdit={canEdit}
             canSave={canSave}
+            copiedLink={copiedLink}
+            copiedText={copiedText}
             countdown={countdown}
             onCopyLink={copyLink}
             onCopyText={copyText}
@@ -884,6 +902,8 @@ export function WorkspaceView() {
         canDestroy={canEdit && activeTab.version > 0}
         canEdit={canEdit}
         canSave={canSave}
+        copiedLink={copiedLink}
+        copiedText={copiedText}
         countdown={countdown}
         onClear={() => updateContent('')}
         onCopyLink={() => void copyLink()}

@@ -7,6 +7,13 @@
   font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   background: #f9f9ff;
   color: #191b23;
+  --ease-out-quint: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --duration-press: 100ms;
+  --duration-hover: 160ms;
+  --duration-enter: 220ms;
+  --duration-exit: 140ms;
 }
 
 * {
@@ -55,21 +62,12 @@ input::selection {
   box-shadow: 0 8px 32px rgba(31, 38, 135, 0.06);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
-  transition:
-    border-color 280ms ease,
-    background-color 280ms ease,
-    box-shadow 320ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.glass-panel:hover {
-  border-color: rgba(191, 219, 254, 0.9);
-  box-shadow: 0 14px 36px rgba(31, 38, 135, 0.08);
 }
 
 textarea {
   transition:
-    background-color 220ms ease,
-    box-shadow 220ms ease;
+    background-color var(--duration-hover) var(--ease-in-out),
+    box-shadow var(--duration-hover) var(--ease-in-out);
 }
 
 textarea:focus {
@@ -81,54 +79,111 @@ textarea:focus {
   border: 1px solid rgba(226, 232, 240, 0.84);
   background: rgba(255, 255, 255, 0.64);
   transition:
-    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 220ms ease,
-    background-color 220ms ease,
-    color 220ms ease,
-    box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1);
+    transform var(--duration-press) var(--ease-out-quint),
+    border-color var(--duration-hover) var(--ease-in-out),
+    background-color var(--duration-hover) var(--ease-in-out),
+    color var(--duration-hover) var(--ease-in-out),
+    box-shadow var(--duration-hover) var(--ease-in-out);
 }
 
-.glass-button:hover {
-  border-color: rgba(0, 88, 190, 0.28);
-  background: rgba(255, 255, 255, 0.92);
-  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.08);
-  transform: translateY(-2px);
+@media (hover: hover) {
+  .glass-button:not(:disabled):hover {
+    border-color: rgba(0, 88, 190, 0.24);
+    background: rgba(255, 255, 255, 0.9);
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+  }
 }
 
-.glass-button:active,
-button[class*="bg-primary"]:active {
-  transform: translateY(0) scale(0.98);
+.glass-button:not(:disabled):active {
+  transform: scale(0.97);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
 }
 
-button[class*="bg-primary"] {
+button[class*="bg-primary"],
+button[class*="bg-red-600"],
+button[class*="bg-amber-600"],
+button[class*="bg-emerald-600"] {
   transition:
-    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
-    background-color 220ms ease,
-    box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1);
+    transform var(--duration-press) var(--ease-out-quint),
+    background-color var(--duration-hover) var(--ease-in-out),
+    border-color var(--duration-hover) var(--ease-in-out),
+    box-shadow var(--duration-hover) var(--ease-in-out);
 }
 
-button[class*="bg-primary"]:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 10px 22px rgba(0, 88, 190, 0.2);
+@media (hover: hover) {
+  button[class*="bg-primary"]:not(:disabled):hover {
+    box-shadow: 0 6px 16px rgba(0, 88, 190, 0.2);
+  }
+
+  button[class*="bg-red-600"]:not(:disabled):hover {
+    box-shadow: 0 6px 16px rgba(220, 38, 38, 0.2);
+  }
+
+  button[class*="bg-amber-600"]:not(:disabled):hover {
+    box-shadow: 0 6px 16px rgba(217, 119, 6, 0.2);
+  }
+
+  button[class*="bg-emerald-600"]:not(:disabled):hover {
+    box-shadow: 0 6px 16px rgba(5, 150, 105, 0.2);
+  }
+}
+
+button[class*="bg-primary"]:not(:disabled):active,
+button[class*="bg-red-600"]:not(:disabled):active,
+button[class*="bg-amber-600"]:not(:disabled):active,
+button[class*="bg-emerald-600"]:not(:disabled):active {
+  transform: scale(0.98);
 }
 
 .motion-enter {
-  animation: soft-enter 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: soft-enter 300ms var(--ease-out-quint) both;
 }
 
 .motion-enter-delayed {
-  animation-delay: 70ms;
+  animation-delay: 50ms;
+}
+
+.ui-banner-enter {
+  animation: banner-enter var(--duration-enter) var(--ease-out-quint) both;
+}
+
+.icon-pop {
+  animation: icon-pop 180ms var(--ease-out-quint) both;
 }
 
 @keyframes soft-enter {
   from {
     opacity: 0;
-    transform: translateY(10px) scale(0.992);
+    transform: translateY(6px);
   }
 
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translateY(0);
+  }
+}
+
+@keyframes banner-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes icon-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.65);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1);
   }
 }
 
@@ -144,27 +199,31 @@ button[class*="bg-primary"]:hover {
 }
 
 .ui-overlay[data-state='open'] {
-  animation: ui-fade-in 180ms ease-out both;
+  animation: ui-fade-in var(--duration-enter) var(--ease-out-quint) both;
 }
 
 .ui-overlay[data-state='closed'] {
-  animation: ui-fade-out 150ms ease-in both;
+  animation: ui-fade-out var(--duration-exit) var(--ease-exit) both;
 }
 
 .ui-dialog-content[data-state='open'] {
-  animation: ui-dialog-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: ui-dialog-in var(--duration-enter) var(--ease-out-quint) both;
 }
 
 .ui-dialog-content[data-state='closed'] {
-  animation: ui-dialog-out 150ms ease-in both;
+  animation: ui-dialog-out var(--duration-exit) var(--ease-exit) both;
+}
+
+.ui-select-content {
+  transform-origin: var(--radix-select-content-transform-origin);
 }
 
 .ui-select-content[data-state='open'] {
-  animation: ui-select-in 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: ui-select-in 170ms var(--ease-out-quint) both;
 }
 
 .ui-select-content[data-state='closed'] {
-  animation: ui-select-out 120ms ease-in both;
+  animation: ui-select-out 120ms var(--ease-exit) both;
 }
 
 @keyframes ui-fade-in {
@@ -188,7 +247,7 @@ button[class*="bg-primary"]:hover {
 @keyframes ui-dialog-in {
   from {
     opacity: 0;
-    transform: translate(-50%, -48%) scale(0.96);
+    transform: translate(-50%, -48.5%) scale(0.97);
   }
   to {
     opacity: 1;
@@ -203,14 +262,14 @@ button[class*="bg-primary"]:hover {
   }
   to {
     opacity: 0;
-    transform: translate(-50%, -48%) scale(0.96);
+    transform: translate(-50%, -48.5%) scale(0.97);
   }
 }
 
 @keyframes ui-select-in {
   from {
     opacity: 0;
-    transform: translateY(-4px) scale(0.98);
+    transform: translateY(-3px) scale(0.96);
   }
   to {
     opacity: 1;
@@ -225,6 +284,6 @@ button[class*="bg-primary"]:hover {
   }
   to {
     opacity: 0;
-    transform: translateY(-4px) scale(0.98);
+    transform: translateY(-3px) scale(0.96);
   }
 }

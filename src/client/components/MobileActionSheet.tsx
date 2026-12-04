@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
+  Check,
   ClipboardCopy,
   Download,
   Flame,
@@ -27,6 +28,8 @@ type MobileActionSheetProps = {
   canSave: boolean;
   canDestroy: boolean;
   refreshing?: boolean;
+  copiedText?: boolean;
+  copiedLink?: boolean;
   onSave: () => void;
   onRefresh: () => void;
   onCopyText: () => void;
@@ -48,6 +51,8 @@ export function MobileActionSheet({
   canSave,
   canDestroy,
   refreshing = false,
+  copiedText = false,
+  copiedLink = false,
   onSave,
   onRefresh,
   onCopyText,
@@ -137,16 +142,16 @@ export function MobileActionSheet({
 
           <div className="grid grid-cols-2 gap-2">
             <SheetAction
-              icon={<ClipboardCopy size={17} />}
-              label="复制内容"
+              icon={copiedText ? <Check className="icon-pop text-emerald-600" size={17} /> : <ClipboardCopy size={17} />}
+              label={copiedText ? '已复制' : '复制内容'}
               onClick={() => {
                 onCopyText();
                 onOpenChange(false);
               }}
             />
             <SheetAction
-              icon={<Link2 size={17} />}
-              label="复制链接"
+              icon={copiedLink ? <Check className="icon-pop text-emerald-600" size={17} /> : <Link2 size={17} />}
+              label={copiedLink ? '已复制' : '复制链接'}
               onClick={() => {
                 onCopyLink();
                 onOpenChange(false);

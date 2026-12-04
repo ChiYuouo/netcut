@@ -1,5 +1,6 @@
 import {
   BarChart3,
+  Check,
   CheckCircle2,
   ClipboardCopy,
   Download,
@@ -24,6 +25,8 @@ type SidebarProps = {
   canEdit: boolean;
   canSave: boolean;
   canDestroy: boolean;
+  copiedText?: boolean;
+  copiedLink?: boolean;
   onCopyText: () => void;
   onCopyLink: () => void;
   onDownload: () => void;
@@ -68,6 +71,8 @@ export function Sidebar({
   canEdit,
   canSave,
   canDestroy,
+  copiedText = false,
+  copiedLink = false,
   onCopyText,
   onCopyLink,
   onDownload,
@@ -168,12 +173,14 @@ export function Sidebar({
           <h2 className="mb-3 font-heading text-lg font-bold text-slate-900">快捷操作</h2>
           <div className="grid gap-2">
             <button
-              className="flex h-11 items-center justify-center gap-2 rounded-xl bg-primary px-3 text-sm font-semibold text-white transition hover:bg-blue-700"
+              className={`flex h-11 items-center justify-center gap-2 rounded-xl px-3 text-sm font-semibold text-white transition-[background-color,box-shadow,transform] duration-150 active:scale-[0.98] ${
+                copiedText ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-primary hover:bg-blue-700'
+              }`}
               onClick={onCopyText}
               type="button"
             >
-              <ClipboardCopy size={17} />
-              复制内容
+              {copiedText ? <Check className="icon-pop" size={17} /> : <ClipboardCopy size={17} />}
+              {copiedText ? '已复制内容' : '复制内容'}
             </button>
             <div className="grid grid-cols-2 gap-2">
               <button
@@ -224,7 +231,7 @@ export function Sidebar({
                 title="复制链接"
                 type="button"
               >
-                <Link2 size={16} />
+                {copiedLink ? <Check className="icon-pop text-emerald-600" size={16} /> : <Link2 size={16} />}
               </button>
             </div>
           </label>

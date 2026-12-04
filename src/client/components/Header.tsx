@@ -120,7 +120,7 @@ export function Header({
             const isActive = tab.localId === activeId;
             return (
               <div
-                className={`group flex h-10 min-w-28 max-w-56 snap-start items-center gap-1 rounded-xl border pr-1.5 text-sm transition-all ${
+                className={`group flex h-10 min-w-28 max-w-56 snap-start items-center gap-1 rounded-xl border pr-1.5 text-sm transition-[background-color,border-color,color,box-shadow] duration-150 ease-out ${
                   isActive
                     ? 'border-blue-500/40 bg-blue-50/90 text-blue-700 shadow-sm'
                     : 'border-white/70 bg-white/45 text-slate-600 hover:border-blue-200 hover:bg-white/80'
@@ -128,13 +128,13 @@ export function Header({
                 key={tab.localId}
               >
                 <button
-                  className="flex h-full min-w-0 flex-1 items-center gap-2 pl-3 pr-1 text-left outline-none"
+                  className="flex h-full min-w-0 flex-1 items-center gap-2 pl-3 pr-1 text-left outline-none transition-transform duration-100 active:scale-[0.98]"
                   onClick={() => onSelect(tab.localId)}
                   type="button"
                 >
                   <span className="min-w-0 flex-1 truncate">{tab.title || '未命名便签'}</span>
                   <span
-                    className={`size-1.5 shrink-0 rounded-full ${
+                    className={`size-1.5 shrink-0 rounded-full transition-colors duration-200 ${
                       tab.saveState === 'saved' ? 'bg-emerald-500' : tab.saveState === 'error' ? 'bg-red-500' : 'bg-amber-500'
                     }`}
                   />
@@ -142,7 +142,7 @@ export function Header({
                 {tabs.length > 1 ? (
                   <button
                     aria-label={`关闭 ${tab.title || '未命名便签'}`}
-                    className="grid size-6 shrink-0 place-items-center rounded text-slate-400 hover:bg-slate-200 hover:text-slate-700"
+                    className="grid size-6 shrink-0 place-items-center rounded text-slate-400 transition-[background-color,color,transform] duration-150 hover:bg-slate-200/80 hover:text-slate-700 active:scale-90"
                     onClick={() => onClose(tab.localId)}
                     title="关闭标签"
                     type="button"
@@ -213,7 +213,7 @@ export function Header({
             {confirmClear ? '确认清空' : '清空'}
           </button>
           <button
-            className="flex h-10 items-center justify-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-white shadow-sm shadow-blue-600/20 transition hover:bg-blue-700 disabled:opacity-60"
+            className="flex h-10 items-center justify-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-white shadow-sm shadow-blue-600/20 hover:bg-blue-700 disabled:opacity-60"
             disabled={!canSave}
             onClick={onSave}
             title="保存 (Ctrl+S)"

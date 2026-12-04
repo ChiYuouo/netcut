@@ -44,7 +44,7 @@ export function HomeView() {
       </header>
 
       <section className="flex flex-1 items-center justify-center py-10">
-        <form className="glass-panel flex w-full max-w-md flex-col gap-7 overflow-hidden rounded-xl p-8" onSubmit={submit}>
+        <form className="glass-panel motion-enter flex w-full max-w-md flex-col gap-7 overflow-hidden rounded-xl p-8" onSubmit={submit}>
           <div className="text-center">
             <h1 className="font-heading text-3xl font-extrabold tracking-normal text-slate-950">进入剪切板</h1>
             <p className="mt-2 text-sm leading-6 text-slate-500">输入唯一名称，跨设备保存和同步文本。</p>
@@ -79,7 +79,7 @@ export function HomeView() {
           </div>
 
           <button
-            className="flex h-14 items-center justify-center gap-2 rounded-lg bg-primary px-6 text-base font-semibold text-white shadow-sm shadow-blue-600/20 transition hover:bg-blue-700 active:scale-[0.98]"
+            className="flex h-14 items-center justify-center gap-2 rounded-lg bg-primary px-6 text-base font-semibold text-white shadow-sm shadow-blue-600/20 hover:bg-blue-700"
             type="submit"
           >
             立即进入
