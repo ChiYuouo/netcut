@@ -3,7 +3,6 @@ CREATE TABLE IF NOT EXISTS notes (
   content TEXT NOT NULL,
   iv TEXT NOT NULL,
   salt TEXT NOT NULL,
-  crypto_version INTEGER NOT NULL DEFAULT 3,
   kdf_iterations INTEGER NOT NULL DEFAULT 600000,
   permission TEXT NOT NULL DEFAULT 'editable',
   burn_after_read INTEGER NOT NULL DEFAULT 0,

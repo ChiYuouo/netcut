@@ -6,7 +6,6 @@ type SaveNoteBody = {
   ciphertext?: unknown;
   iv?: unknown;
   salt?: unknown;
-  crypto_version?: unknown;
   kdf_iterations?: unknown;
   ttl_seconds?: unknown;
   permission?: unknown;
@@ -22,7 +21,6 @@ type NoteRow = {
   content: string;
   iv: string;
   salt: string;
-  crypto_version: number;
   kdf_iterations: number;
   permission: 'readonly' | 'editable';
   burn_after_read: number;
@@ -45,7 +43,6 @@ const MAX_TTL_SECONDS = 60 * 60 * 24 * 7;
 const MAX_CIPHERTEXT_LENGTH = 512 * 1024;
 const MAX_REQUEST_BODY_BYTES = 600 * 1024;
 const MAX_IV_LENGTH = 64;
-const CRYPTO_VERSION = 3;
 const PBKDF2_ITERATIONS = 600_000;
 const AUTH_TOKEN_LENGTH = 43;
 const textEncoder = new TextEncoder();
@@ -119,7 +116,7 @@ app.post('/api/notes/:id/access', async (c) => {
     const burned = await c.env.DB.prepare(
       `DELETE FROM notes
        WHERE id = ? AND version = ? AND auth_hash = ? AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP)
-       RETURNING id, content, iv, salt, crypto_version, kdf_iterations, permission, burn_after_read, password_protected, auth_hash, version, created_at, updated_at, expires_at`,
+       RETURNING id, content, iv, salt, kdf_iterations, permission, burn_after_read, password_protected, auth_hash, version, created_at, updated_at, expires_at`,
     )
       .bind(id, note.version, note.auth_hash)
       .first<NoteRow>();
@@ -202,7 +199,7 @@ function withSecurityHeaders(response: Response): Response {
 async function fetchActiveNote(db: D1Database, id: string): Promise<NoteRow | null> {
   return db
     .prepare(
-      `SELECT id, content, iv, salt, crypto_version, kdf_iterations, permission, burn_after_read, password_protected, auth_hash, version, created_at, updated_at, expires_at
+      `SELECT id, content, iv, salt, kdf_iterations, permission, burn_after_read, password_protected, auth_hash, version, created_at, updated_at, expires_at
        FROM notes
        WHERE id = ? AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP)`,
     )
@@ -293,7 +290,7 @@ async function writeNote(
     return json({ success: false, message: 'iv 格式不正确' }, 400);
   }
 
-  if (body.crypto_version !== CRYPTO_VERSION || body.kdf_iterations !== PBKDF2_ITERATIONS) {
+  if (body.kdf_iterations !== PBKDF2_ITERATIONS) {
     return json({ success: false, message: 'Unsupported encryption parameters' }, 400);
   }
 
@@ -361,15 +358,14 @@ async function writeNote(
     if (!existing) {
       await db
         .prepare(
-          `INSERT INTO notes (id, content, iv, salt, crypto_version, kdf_iterations, permission, burn_after_read, password_protected, auth_hash, version, expires_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, CURRENT_TIMESTAMP)`,
+          `INSERT INTO notes (id, content, iv, salt, kdf_iterations, permission, burn_after_read, password_protected, auth_hash, version, expires_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, CURRENT_TIMESTAMP)`,
         )
         .bind(
           id,
           ciphertext,
           iv,
           salt,
-          CRYPTO_VERSION,
           PBKDF2_ITERATIONS,
           permission,
           burnAfterRead ? 1 : 0,
@@ -383,14 +379,13 @@ async function writeNote(
         ? await db
             .prepare(
               `UPDATE notes
-               SET content = ?, iv = ?, salt = ?, crypto_version = ?, kdf_iterations = ?, permission = ?, burn_after_read = ?, password_protected = ?, auth_hash = ?, version = version + 1, expires_at = ?, updated_at = CURRENT_TIMESTAMP
+               SET content = ?, iv = ?, salt = ?, kdf_iterations = ?, permission = ?, burn_after_read = ?, password_protected = ?, auth_hash = ?, version = version + 1, expires_at = ?, updated_at = CURRENT_TIMESTAMP
                WHERE id = ? AND auth_hash = ?`,
             )
             .bind(
               ciphertext,
               iv,
               salt,
-              CRYPTO_VERSION,
               PBKDF2_ITERATIONS,
               permission,
               burnAfterRead ? 1 : 0,
@@ -404,14 +399,13 @@ async function writeNote(
         : await db
             .prepare(
               `UPDATE notes
-               SET content = ?, iv = ?, salt = ?, crypto_version = ?, kdf_iterations = ?, permission = ?, burn_after_read = ?, password_protected = ?, auth_hash = ?, version = version + 1, expires_at = ?, updated_at = CURRENT_TIMESTAMP
+               SET content = ?, iv = ?, salt = ?, kdf_iterations = ?, permission = ?, burn_after_read = ?, password_protected = ?, auth_hash = ?, version = version + 1, expires_at = ?, updated_at = CURRENT_TIMESTAMP
                WHERE id = ? AND version = ? AND auth_hash = ?`,
             )
             .bind(
               ciphertext,
               iv,
               salt,
-              CRYPTO_VERSION,
               PBKDF2_ITERATIONS,
               permission,
               burnAfterRead ? 1 : 0,
@@ -474,7 +468,6 @@ function toNoteResponse(note: NoteRow) {
     ciphertext: note.content,
     iv: note.iv,
     salt: note.salt,
-    crypto_version: note.crypto_version,
     kdf_iterations: note.kdf_iterations,
     permission: note.permission,
     burn_after_read: Boolean(note.burn_after_read),
@@ -492,7 +485,6 @@ function toLockedNoteResponse(note: NoteRow) {
     locked: true as const,
     id: note.id,
     salt: note.salt,
-    crypto_version: note.crypto_version,
     kdf_iterations: note.kdf_iterations,
     permission: note.permission,
     burn_after_read: Boolean(note.burn_after_read),

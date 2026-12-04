@@ -5,7 +5,6 @@ type NoteBase = {
   message?: string;
   id: string;
   salt: string;
-  crypto_version: number;
   kdf_iterations: number;
   permission: Permission;
   burn_after_read: boolean;
@@ -33,7 +32,6 @@ export type SaveNoteRequest = {
   ciphertext: string;
   iv: string;
   salt: string;
-  crypto_version: number;
   kdf_iterations: number;
   ttl_seconds: number | null;
   permission: Permission;

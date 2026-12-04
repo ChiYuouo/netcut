@@ -259,7 +259,6 @@ export function WorkspaceView() {
 
       const decrypted = await decryptWorkspaceText(note.ciphertext, note.iv, targetNoteId, {
         salt: note.salt,
-        cryptoVersion: note.crypto_version,
         kdfIterations: note.kdf_iterations,
       });
       if (isStale()) return;
@@ -337,7 +336,6 @@ export function WorkspaceView() {
       const unlocked = await accessNote(noteId);
       const decrypted = await decryptWorkspaceText(unlocked.ciphertext, unlocked.iv, noteId, {
         salt: unlocked.salt,
-        cryptoVersion: unlocked.crypto_version,
         kdfIterations: unlocked.kdf_iterations,
       });
       const payload = parseWorkspacePayload(decrypted, noteId);
@@ -491,7 +489,6 @@ export function WorkspaceView() {
           ciphertext: encrypted.ciphertext,
           iv: encrypted.iv,
           salt: encrypted.salt,
-          crypto_version: encrypted.cryptoVersion,
           kdf_iterations: encrypted.kdfIterations,
           ttl_seconds: ttl.seconds,
           permission,

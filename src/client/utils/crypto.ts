@@ -2,7 +2,6 @@ export type EncryptedPayload = {
   ciphertext: string;
   iv: string;
   salt: string;
-  cryptoVersion: 3;
   kdfIterations: number;
   authToken?: string;
 };
@@ -13,7 +12,6 @@ export type UnlockMaterials = {
 };
 
 const AES_PARAMS = { name: 'AES-GCM', length: 256 } as const;
-const CRYPTO_VERSION = 3 as const;
 const PBKDF2_ITERATIONS = 600_000;
 const SALT_BYTES = 16;
 const IV_BYTES = 12;
@@ -39,7 +37,6 @@ export async function encryptWorkspaceText(
     ciphertext: toBase64Url(ciphertext),
     iv: toBase64Url(iv),
     salt: toBase64Url(saltBytes),
-    cryptoVersion: CRYPTO_VERSION,
     kdfIterations: PBKDF2_ITERATIONS,
     authToken: password ? authToken : undefined,
   };
@@ -71,13 +68,9 @@ export async function decryptWorkspaceText(
   ciphertext: string,
   iv: string,
   noteId: string,
-  metadata: { salt: string; cryptoVersion: number; kdfIterations: number },
+  metadata: { salt: string; kdfIterations: number },
   password?: string,
 ): Promise<string> {
-  if (metadata.cryptoVersion !== CRYPTO_VERSION) {
-    throw new Error('Unsupported encryption version');
-  }
-
   const salt = fromBase64Url(metadata.salt);
   if (salt.byteLength !== SALT_BYTES) {
     throw new Error('Invalid encryption salt');
@@ -126,7 +119,7 @@ function encryptionParams(iv: ArrayBuffer, noteId: string): AesGcmParams {
   return {
     name: 'AES-GCM',
     iv,
-    additionalData: encoder.encode(`netcut:workspace:v3:${noteId}`),
+    additionalData: encoder.encode(`netcut:workspace:${noteId}`),
     tagLength: 128,
   };
 }
@@ -160,7 +153,7 @@ async function deriveWorkspaceSecrets(
       name: 'HKDF',
       hash: 'SHA-256',
       salt,
-      info: encoder.encode(`netcut:v3:enc:${noteId}`),
+      info: encoder.encode(`netcut:enc:${noteId}`),
     },
     hkdfKey,
     AES_PARAMS,
@@ -173,7 +166,7 @@ async function deriveWorkspaceSecrets(
       name: 'HKDF',
       hash: 'SHA-256',
       salt,
-      info: encoder.encode(`netcut:v3:auth:${noteId}`),
+      info: encoder.encode(`netcut:auth:${noteId}`),
     },
     hkdfKey,
     256,
