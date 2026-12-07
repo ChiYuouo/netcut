@@ -123,14 +123,14 @@ export function Header({
           </div>
         </div>
 
-        <nav className="-mx-1 -my-2 flex min-w-0 flex-1 snap-x items-center gap-2 overflow-x-auto overflow-y-hidden px-1 py-2 lg:mx-0 lg:px-0">
+        <nav className="pointer-events-none -mx-4 -mt-4 -mb-11 flex min-w-0 flex-1 snap-x items-center gap-2 overflow-x-auto overflow-y-hidden px-4 pt-4 pb-11 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <div
             aria-label="便签页"
-            className="relative isolate inline-flex h-10 shrink-0 items-center gap-1 rounded-full bg-black/[0.05] p-1"
+            className="pointer-events-auto relative isolate inline-flex h-10 shrink-0 items-center gap-1 rounded-full bg-black/[0.05] p-1"
             data-glass-host=""
             role="tablist"
           >
-            <GlassLens value={activeId} />
+            <GlassLens disabled={tabs.length <= 1} value={activeId} />
             {tabs.map((tab, index) => {
               const isActive = tab.localId === activeId;
               return (
@@ -195,7 +195,7 @@ export function Header({
           </div>
           <GlassButton
             aria-label="在当前名称下新建标签"
-            className="w-10 !px-0 shrink-0 bg-white text-slate-700"
+            className="pointer-events-auto w-10 !px-0 shrink-0 bg-white text-slate-700"
             disabled={!canEdit}
             icon={<Plus />}
             material="tinted"
