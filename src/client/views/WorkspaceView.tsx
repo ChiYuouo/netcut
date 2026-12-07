@@ -82,6 +82,7 @@ export function WorkspaceView() {
   const [copiedText, setCopiedText] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [mobileSheetOpen, setMobileSheetOpen] = useState(false);
+  const [saveSignal, setSaveSignal] = useState<{ kind: 'success' | 'error'; seq: number } | null>(null);
   const [tick, setTick] = useState(0);
   const abortControllerRef = useRef<AbortController | null>(null);
   const loadSeqRef = useRef(0);
@@ -124,6 +125,7 @@ export function WorkspaceView() {
     setPasswordDialog((current) => ({ ...current, open: false }));
     setPasswordError('');
     setMobileSheetOpen(false);
+    setSaveSignal(null);
     ensureWorkspace(noteId);
 
     if (loadStates[noteId]?.status === 'ready') {
@@ -479,6 +481,7 @@ export function WorkspaceView() {
     const plainBytes = payloadEncoder.encode(serializedPayload).byteLength;
     const estimatedCipherLength = Math.ceil(((plainBytes + 16) * 4) / 3);
     if (estimatedCipherLength > MAX_CIPHERTEXT_LENGTH) {
+      setSaveSignal((prev) => ({ kind: 'error', seq: (prev?.seq ?? 0) + 1 }));
       toast.error('内容超过单次保存上限（约 380 KB），请精简或拆分后再保存');
       return false;
     }
@@ -526,6 +529,7 @@ export function WorkspaceView() {
         ttl: ttlValue,
         permission,
       });
+      setSaveSignal((prev) => ({ kind: 'success', seq: (prev?.seq ?? 0) + 1 }));
       toast.success('保存成功', { id: SAVE_TOAST_ID });
       return true;
     } catch (error) {
@@ -538,6 +542,7 @@ export function WorkspaceView() {
           saveState: 'error',
           error: error.message,
         });
+        setSaveSignal((prev) => ({ kind: 'error', seq: (prev?.seq ?? 0) + 1 }));
         toast.warning(error.message, { id: SAVE_TOAST_ID });
         return false;
       }
@@ -548,6 +553,7 @@ export function WorkspaceView() {
           saveState: 'error',
           error: message,
         });
+        setSaveSignal((prev) => ({ kind: 'error', seq: (prev?.seq ?? 0) + 1 }));
         toast.error(message, { id: SAVE_TOAST_ID });
         return false;
       }
@@ -557,6 +563,7 @@ export function WorkspaceView() {
         saveState: 'error',
         error: message,
       });
+      setSaveSignal((prev) => ({ kind: 'error', seq: (prev?.seq ?? 0) + 1 }));
       toast.error(message, { id: SAVE_TOAST_ID });
       return false;
     } finally {
@@ -726,6 +733,7 @@ export function WorkspaceView() {
           onSave={() => void saveWorkspace()}
           onSelect={setActive}
           refreshing={loadState.status === 'loading'}
+          saveSignal={saveSignal}
           tabs={workspaceTabs}
         />
 
@@ -816,7 +824,7 @@ export function WorkspaceView() {
             onCopyText={copyText}
             onDestroy={() => setDestroyConfirmOpen(true)}
             onDownload={download}
-            onSave={() => void saveWorkspace()}
+            onSave={() => saveWorkspace()}
             onTitleChange={updateTitle}
             onTtlChange={updateTtl}
             tab={activeTab}

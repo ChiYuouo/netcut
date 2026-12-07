@@ -7,6 +7,7 @@ import {
   GlassButtonGroupSeparator,
   GlassLens,
 } from '@/components/liquid-glass';
+import { SaveActionButton, type SaveSignal } from './SaveActionButton';
 import type { NoteTab, SaveState } from '../store/noteStore';
 
 type HeaderProps = {
@@ -15,6 +16,7 @@ type HeaderProps = {
   canEdit: boolean;
   canSave: boolean;
   refreshing?: boolean;
+  saveSignal?: SaveSignal | null;
   onAdd: () => void;
   onBack: () => void;
   onClear: () => void;
@@ -40,6 +42,7 @@ export function Header({
   canEdit,
   canSave,
   refreshing = false,
+  saveSignal = null,
   onAdd,
   onBack,
   onClear,
@@ -110,7 +113,7 @@ export function Header({
                 aria-label="保存"
                 className="px-0 text-primary"
                 disabled={!canSave}
-                onClick={onSave}
+                onClick={() => void onSave()}
                 title="保存 (Ctrl+S)"
               >
                 <Save />
@@ -248,19 +251,13 @@ export function Header({
             <ShieldCheck className="size-4" />
             {active ? saveLabels[active.saveState] : saveLabels.idle}
           </div>
-          <GlassButton
-            className="bg-primary text-white"
+          <SaveActionButton
             disabled={!canSave}
-            icon={<Save />}
-            iconPosition="start"
-            material="tinted"
-            onClick={onSave}
-            pull={false}
-            size="md"
-            title="保存 (Ctrl+S)"
-          >
-            保存
-          </GlassButton>
+            noteId={active?.noteId}
+            onSave={onSave}
+            saveSignal={saveSignal}
+            saveState={active?.saveState ?? 'idle'}
+          />
         </div>
       </div>
     </header>
