@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Flame, GitMerge, RotateCw } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { GlassButton } from '@/components/liquid-glass';
+import { GlassButton, GlassCard } from '@/components/liquid-glass';
+import { GLASS_CARD_DEFAULTS, GLASS_ERROR_CARD_OPTICS, GLASS_WARNING_CARD_OPTICS } from '../components/glassTheme';
 import {
   GlassDialog,
   GlassDialogClose,
@@ -738,9 +739,12 @@ export function WorkspaceView() {
         />
 
         {loadState.status === 'error' ? (
-          <div
-            className="glass-panel ui-banner-enter flex flex-wrap items-center justify-between gap-3 rounded-2xl border-red-200 bg-red-50/85 px-4 py-3 text-sm text-red-800"
+          <GlassCard
+            blur={GLASS_CARD_DEFAULTS.blur}
+            className="ui-banner-enter flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3 text-sm text-red-800"
+            optics={GLASS_ERROR_CARD_OPTICS}
             role="alert"
+            tint={0.62}
           >
             <div className="flex items-center gap-2 font-medium">
               <AlertTriangle className="shrink-0 text-red-600" size={18} />
@@ -768,13 +772,16 @@ export function WorkspaceView() {
                 返回首页
               </GlassButton>
             </div>
-          </div>
+          </GlassCard>
         ) : null}
 
         {conflictState ? (
-          <div
-            className="glass-panel ui-banner-enter flex flex-wrap items-center justify-between gap-3 rounded-2xl border-amber-200 bg-amber-50/90 px-4 py-3 text-sm text-amber-900"
+          <GlassCard
+            blur={GLASS_CARD_DEFAULTS.blur}
+            className="ui-banner-enter flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3 text-sm text-amber-900"
+            optics={GLASS_WARNING_CARD_OPTICS}
             role="alert"
+            tint={0.62}
           >
             <div className="flex items-center gap-2 font-medium">
               <GitMerge className="shrink-0 text-amber-600" size={18} />
@@ -803,7 +810,7 @@ export function WorkspaceView() {
                 覆盖云端（强制保存）
               </GlassButton>
             </div>
-          </div>
+          </GlassCard>
         ) : null}
 
         <main className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_21rem] lg:gap-6">

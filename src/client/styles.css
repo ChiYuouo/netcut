@@ -49,13 +49,7 @@
     min-width: 320px;
     min-height: 100vh;
     overflow-x: hidden;
-    background:
-      radial-gradient(circle at 12% 14%, rgba(76, 201, 240, 0.2), transparent 36%),
-      radial-gradient(circle at 86% 18%, rgba(0, 88, 190, 0.14), transparent 38%),
-      radial-gradient(circle at 78% 84%, rgba(33, 215, 166, 0.16), transparent 36%),
-      linear-gradient(135deg, rgba(0, 88, 190, 0.08), transparent 38%),
-      linear-gradient(315deg, rgba(16, 185, 129, 0.08), transparent 34%),
-      #f6f8ff;
+    background: linear-gradient(180deg, #ffffff 0%, #f6f8fb 60%, #edf2f8 100%);
   }
 
   button,
@@ -82,8 +76,8 @@
   }
 
   textarea:focus {
-    background: rgba(255, 255, 255, 0.34);
-    box-shadow: inset 0 0 0 1px rgba(37, 99, 235, 0.08);
+    background: rgba(255, 255, 255, 0.16);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35);
   }
 }
 
@@ -91,19 +85,12 @@
   position: relative;
   isolation: isolate;
   background:
-    radial-gradient(circle at 14% 12%, rgba(76, 201, 240, 0.16), transparent 34%),
-    radial-gradient(circle at 88% 16%, rgba(0, 88, 190, 0.11), transparent 36%),
-    radial-gradient(circle at 82% 86%, rgba(33, 215, 166, 0.14), transparent 34%),
-    linear-gradient(180deg, rgba(255, 255, 255, 0.84), rgba(246, 248, 255, 0.78)),
-    repeating-linear-gradient(90deg, rgba(0, 88, 190, 0.04) 0 1px, transparent 1px 88px);
-}
-
-.glass-panel {
-  border: 1px solid rgba(255, 255, 255, 0.9);
-  background: rgba(255, 255, 255, 0.78);
-  box-shadow: 0 6px 24px rgba(15, 23, 42, 0.04);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+    radial-gradient(ellipse 65% 50% at 15% 10%, rgba(226, 232, 240, 0.42), transparent 68%),
+    radial-gradient(ellipse 60% 48% at 86% 18%, rgba(219, 234, 254, 0.32), transparent 68%),
+    radial-gradient(ellipse 64% 52% at 50% 92%, rgba(226, 232, 240, 0.45), transparent 72%),
+    repeating-linear-gradient(90deg, rgba(15, 23, 42, 0.055) 0 1px, transparent 1px 64px),
+    repeating-linear-gradient(0deg, rgba(15, 23, 42, 0.048) 0 1px, transparent 1px 64px),
+    linear-gradient(180deg, #ffffff 0%, #f9fbfd 52%, #eef2f7 100%);
 }
 
 .motion-enter {

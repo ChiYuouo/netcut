@@ -5,8 +5,10 @@ import {
   GlassButtonGroup,
   GlassButtonGroupItem,
   GlassButtonGroupSeparator,
+  GlassCard,
   GlassLens,
 } from '@/components/liquid-glass';
+import { GLASS_CARD_DEFAULTS, GLASS_CARD_OPTICS } from './glassTheme';
 import { SaveActionButton, type SaveSignal } from './SaveActionButton';
 import type { NoteTab, SaveState } from '../store/noteStore';
 
@@ -77,7 +79,14 @@ export function Header({
   }
 
   return (
-    <header className="glass-panel motion-enter sticky top-2 z-30 rounded-xl px-3 py-3 sm:top-4 sm:rounded-2xl sm:px-4">
+    <GlassCard
+      aria-label="顶部工具栏"
+      blur={GLASS_CARD_DEFAULTS.blur}
+      className="sticky top-2 z-30 rounded-xl px-3 py-3 sm:top-4 sm:rounded-2xl sm:px-4"
+      optics={GLASS_CARD_OPTICS}
+      role="banner"
+      tint={GLASS_CARD_DEFAULTS.tint}
+    >
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
         <div className="flex min-w-0 items-center gap-3">
           <GlassButton
@@ -95,7 +104,7 @@ export function Header({
           </div>
           <div className="min-w-0">
             <div className="font-heading text-lg font-bold tracking-normal text-slate-950">NetCut</div>
-            <div className="truncate text-xs text-slate-500">当前名称：{active?.noteId}</div>
+            <div className="truncate text-xs text-slate-600">当前名称：{active?.noteId}</div>
           </div>
           <div className="ml-auto flex items-center lg:hidden">
             <GlassButtonGroup aria-label="快捷操作" size="md">
@@ -242,10 +251,10 @@ export function Header({
           <div
             className={`flex h-10 items-center justify-center gap-2 rounded-full border px-3.5 text-sm font-semibold ${
               active?.saveState === 'saved'
-                ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                ? 'border-emerald-300/70 bg-emerald-500/14 text-emerald-800'
                 : active?.saveState === 'error'
-                  ? 'border-red-200 bg-red-50 text-red-700'
-                  : 'border-white/70 bg-white/55 text-slate-500'
+                  ? 'border-red-300/70 bg-red-500/14 text-red-800'
+                  : 'border-slate-200/80 bg-slate-900/[0.03] text-slate-700'
             }`}
           >
             <ShieldCheck className="size-4" />
@@ -260,6 +269,6 @@ export function Header({
           />
         </div>
       </div>
-    </header>
+    </GlassCard>
   );
 }
