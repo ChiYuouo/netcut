@@ -12,12 +12,17 @@ import {
   Save,
   Tag,
   Trash2,
-  X,
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
-import type { NoteTab, TtlPreset } from '../store/noteStore';
-import { DurationPicker } from './Sidebar';
-import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from './ui/Drawer';
+import { ttlOptions, type NoteTab, type TtlPreset } from '../store/noteStore';
+import {
+  GlassDialog,
+  GlassDialogClose,
+  GlassDialogContent,
+  GlassDialogDescription,
+  GlassDialogFooter,
+  GlassDialogTitle,
+} from './liquid-glass/glass-dialog';
 
 type MobileActionSheetProps = {
   open: boolean;
@@ -75,60 +80,63 @@ export function MobileActionSheet({
   }, [open]);
 
   return (
-    <Drawer onOpenChange={onOpenChange} open={open}>
-      <DrawerContent className="max-h-[85svh] overflow-y-auto lg:hidden">
-        <header className="mb-4 flex items-center justify-between gap-3 px-1">
-          <div className="min-w-0">
-            <DrawerTitle>便签操作</DrawerTitle>
-            <DrawerDescription>{tab.title || '未命名便签'}</DrawerDescription>
-          </div>
-          <button
-            aria-label="关闭"
-            className="glass-button grid size-9 shrink-0 place-items-center rounded-xl text-slate-500"
-            onClick={() => onOpenChange(false)}
-            type="button"
-          >
-            <X size={18} />
-          </button>
-        </header>
+    <GlassDialog onOpenChange={onOpenChange} open={open}>
+      <GlassDialogContent className="lg:hidden">
+        <GlassDialogTitle>便签操作</GlassDialogTitle>
+        <GlassDialogDescription>{tab.title || '未命名便签'}</GlassDialogDescription>
 
-        <div className="grid gap-3">
-          <label className="grid gap-1.5 rounded-2xl border border-slate-200/70 bg-white/60 p-3 text-xs font-semibold text-slate-500">
+        <div className="-mx-2 min-h-0 flex-1 space-y-3 overflow-y-auto px-2 py-1">
+          <label className="grid gap-1.5 text-xs font-semibold opacity-70">
             便签名称
-            <span className="relative">
-              <Tag className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+            <div className="relative">
+              <Tag className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 opacity-50" />
               <input
-                className="h-11 w-full rounded-xl border border-slate-200/70 bg-white/80 pl-10 pr-3 text-sm font-semibold text-slate-700 outline-none focus:border-primary focus:ring-4 focus:ring-primary/10 disabled:cursor-not-allowed disabled:opacity-60"
+                className="h-11 w-full rounded-full bg-current/8 pl-10 pr-4 text-sm font-medium outline-none placeholder:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF] disabled:cursor-not-allowed disabled:opacity-50"
                 disabled={!canEdit}
                 maxLength={40}
                 onChange={(event) => onTitleChange(event.target.value)}
                 placeholder="未命名便签"
                 value={tab.title}
               />
-            </span>
+            </div>
           </label>
 
-          <div className="rounded-2xl border border-slate-200/70 bg-white/60 p-3">
-            <div className="mb-2 flex items-center justify-between gap-2 text-xs font-semibold text-slate-500">
+          <div className="rounded-2xl bg-current/6 p-3">
+            <div className="mb-2 flex items-center justify-between gap-2 text-xs font-semibold opacity-75">
               <span>保存时长</span>
               {tab.ttl === 'burn' ? (
-                <span className="text-red-600">阅后即焚</span>
+                <span className="text-[#ff383c]">阅后即焚</span>
               ) : (
                 <span className="text-amber-700">{tab.expiresAt ? countdown : '保存后生效'}</span>
               )}
             </div>
-            <DurationPicker
-              disabled={!canEdit}
-              onChange={(ttl) => {
-                onTtlChange(ttl);
-                onOpenChange(false);
-              }}
-              value={tab.ttl}
-            />
+            <div className="grid grid-cols-3 gap-1.5">
+              {ttlOptions.map((option) => {
+                const selected = option.value === tab.ttl;
+                return (
+                  <button
+                    className={`h-9 cursor-pointer rounded-full px-2.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-40 ${
+                      selected
+                        ? 'bg-[#0088ff] text-white'
+                        : 'bg-current/8 hover:bg-current/12'
+                    }`}
+                    disabled={!canEdit}
+                    key={option.value}
+                    onClick={() => {
+                      onTtlChange(option.value);
+                      onOpenChange(false);
+                    }}
+                    type="button"
+                  >
+                    {option.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           <button
-            className="flex h-12 items-center justify-center gap-2 rounded-2xl bg-primary px-4 text-sm font-semibold text-white shadow-sm shadow-blue-600/20 disabled:opacity-60"
+            className="flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#0088ff] px-5 text-[15px] font-semibold text-white transition hover:brightness-95 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
             disabled={!canSave}
             onClick={() => {
               onSave();
@@ -136,13 +144,13 @@ export function MobileActionSheet({
             }}
             type="button"
           >
-            <Save size={17} />
+            <Save className="size-4" />
             立即保存
           </button>
 
           <div className="grid grid-cols-2 gap-2">
             <SheetAction
-              icon={copiedText ? <Check className="icon-pop text-emerald-600" size={17} /> : <ClipboardCopy size={17} />}
+              icon={copiedText ? <Check className="icon-pop size-4 text-emerald-600" /> : <ClipboardCopy className="size-4" />}
               label={copiedText ? '已复制' : '复制内容'}
               onClick={() => {
                 onCopyText();
@@ -150,7 +158,7 @@ export function MobileActionSheet({
               }}
             />
             <SheetAction
-              icon={copiedLink ? <Check className="icon-pop text-emerald-600" size={17} /> : <Link2 size={17} />}
+              icon={copiedLink ? <Check className="icon-pop size-4 text-emerald-600" /> : <Link2 className="size-4" />}
               label={copiedLink ? '已复制' : '复制链接'}
               onClick={() => {
                 onCopyLink();
@@ -159,12 +167,12 @@ export function MobileActionSheet({
             />
             <SheetAction
               disabled={!canEdit}
-              icon={<LockKeyhole size={17} />}
+              icon={<LockKeyhole className="size-4" />}
               label={tab.passwordProtected ? '管理密码' : '设置密码'}
               onClick={onPassword}
             />
             <SheetAction
-              icon={<Download size={17} />}
+              icon={<Download className="size-4" />}
               label="下载文本"
               onClick={() => {
                 onDownload();
@@ -173,7 +181,7 @@ export function MobileActionSheet({
             />
             <SheetAction
               disabled={refreshing}
-              icon={<RefreshCw className={refreshing ? 'animate-spin' : ''} size={17} />}
+              icon={<RefreshCw className={`size-4 ${refreshing ? 'animate-spin' : ''}`} />}
               label="刷新同步"
               onClick={() => {
                 onRefresh();
@@ -181,34 +189,34 @@ export function MobileActionSheet({
               }}
             />
             <SheetAction
-              icon={<QrCode size={17} />}
+              icon={<QrCode className="size-4" />}
               label={showQr ? '收起二维码' : '分享二维码'}
               onClick={() => setShowQr((value) => !value)}
             />
           </div>
 
           {showQr && tab.shareUrl ? (
-            <div className="grid place-items-center rounded-2xl border border-slate-200/70 bg-white/80 p-4">
+            <div className="grid place-items-center rounded-2xl bg-current/6 p-4">
               <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
                 <QRCodeSVG bgColor="#ffffff" fgColor="#0f172a" level="M" size={168} value={tab.shareUrl} />
               </div>
-              <p className="mt-2 text-xs text-slate-500">扫码在另一台设备打开此工作区</p>
+              <p className="mt-2 text-xs opacity-70">扫码在另一台设备打开此工作区</p>
             </div>
           ) : null}
 
           {confirmClear ? (
-            <div className="rounded-2xl border border-red-200 bg-red-50 p-3">
+            <div className="rounded-2xl border border-red-200/80 bg-red-500/10 p-3">
               <p className="text-sm font-semibold text-red-700">确定要清空当前便签内容吗？</p>
               <div className="mt-3 grid grid-cols-2 gap-2">
                 <button
-                  className="h-10 rounded-xl bg-white text-sm font-semibold text-slate-600"
+                  className="h-10 cursor-pointer rounded-full bg-current/10 text-sm font-semibold transition hover:bg-current/15"
                   onClick={() => setConfirmClear(false)}
                   type="button"
                 >
                   取消
                 </button>
                 <button
-                  className="h-10 rounded-xl bg-red-600 text-sm font-semibold text-white"
+                  className="h-10 cursor-pointer rounded-full bg-[#ff383c] text-sm font-semibold text-white transition hover:brightness-95"
                   onClick={() => {
                     onClear();
                     onOpenChange(false);
@@ -221,32 +229,36 @@ export function MobileActionSheet({
             </div>
           ) : (
             <button
-              className="flex h-11 items-center justify-center gap-2 rounded-2xl text-sm font-semibold text-red-600 transition hover:bg-red-50 disabled:opacity-50"
+              className="flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-full text-sm font-semibold text-[#ff383c] transition hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-40"
               disabled={!canEdit || !tab.content}
               onClick={() => setConfirmClear(true)}
               type="button"
             >
-              <Trash2 size={16} />
+              <Trash2 className="size-4" />
               清空当前便签
             </button>
           )}
 
           {canDestroy ? (
             <button
-              className="flex h-11 items-center justify-center gap-2 rounded-2xl border border-red-200/80 bg-red-50/70 text-sm font-semibold text-red-600 transition hover:bg-red-100/80"
+              className="flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-red-500/10 text-sm font-semibold text-[#ff383c] transition hover:bg-red-500/15"
               onClick={() => {
                 onOpenChange(false);
                 onDestroy();
               }}
               type="button"
             >
-              <Flame size={16} />
+              <Flame className="size-4" />
               销毁云端剪切板
             </button>
           ) : null}
         </div>
-      </DrawerContent>
-    </Drawer>
+
+        <GlassDialogFooter>
+          <GlassDialogClose>关闭</GlassDialogClose>
+        </GlassDialogFooter>
+      </GlassDialogContent>
+    </GlassDialog>
   );
 }
 
@@ -263,7 +275,7 @@ function SheetAction({
 }) {
   return (
     <button
-      className="glass-button flex h-11 items-center justify-center gap-2 rounded-2xl text-sm font-semibold text-slate-700 disabled:opacity-50"
+      className="flex h-11 cursor-pointer items-center justify-center gap-2 rounded-2xl bg-current/8 px-3 text-sm font-semibold transition hover:bg-current/12 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
       disabled={disabled}
       onClick={onClick}
       type="button"

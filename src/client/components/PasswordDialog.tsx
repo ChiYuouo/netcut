@@ -1,6 +1,14 @@
 import { FormEvent, useEffect, useState } from 'react';
-import { Eye, EyeOff, Flame, LockKeyhole, ShieldOff, X } from 'lucide-react';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/Dialog';
+import { Eye, EyeOff, Flame, LockKeyhole, ShieldOff } from 'lucide-react';
+import {
+  GlassDialog,
+  GlassDialogClose,
+  GlassDialogContent,
+  GlassDialogDescription,
+  GlassDialogFooter,
+  GlassDialogIcon,
+  GlassDialogTitle,
+} from './liquid-glass/glass-dialog';
 
 type PasswordDialogProps = {
   open: boolean;
@@ -62,7 +70,8 @@ export function PasswordDialog({
   const inputType = showPassword ? 'text' : 'password';
 
   return (
-    <Dialog
+    <GlassDialog
+      dismissible={!submitting}
       onOpenChange={(nextOpen) => {
         if (!nextOpen && !submitting) {
           onCancel?.();
@@ -70,50 +79,43 @@ export function PasswordDialog({
       }}
       open={open}
     >
-      <DialogContent preventDismiss={submitting}>
-        <form onSubmit={submit}>
-          <div className="mb-5 flex items-start justify-between gap-4">
-            <div className="grid size-12 place-items-center rounded-xl bg-blue-50 text-primary">
-              <LockKeyhole size={24} />
-            </div>
-            {onCancel ? (
-              <button
-                aria-label="关闭弹窗"
-                className="glass-button grid size-9 place-items-center rounded-lg text-slate-500 hover:text-slate-800 disabled:opacity-50"
-                disabled={submitting}
-                onClick={onCancel}
-                type="button"
-              >
-                <X size={18} />
-              </button>
-            ) : null}
+      <GlassDialogContent>
+        <GlassDialogIcon className="bg-blue-500/12 text-primary">
+          <LockKeyhole />
+        </GlassDialogIcon>
+
+        <GlassDialogTitle>
+          {mode === 'manage' ? (hasPassword ? '管理访问密码' : '设置访问密码') : '输入访问密码'}
+        </GlassDialogTitle>
+        <GlassDialogDescription>
+          {mode === 'manage'
+            ? '设置后，读写与删除该剪切板均会通过独立派生的鉴权令牌验证。'
+            : '这个名称下的内容已加密保护，请输入密码后查看。'}
+        </GlassDialogDescription>
+
+        {mode === 'unlock' && burnAfterRead ? (
+          <div className="flex items-start gap-2 rounded-2xl border border-red-200/80 bg-red-500/10 px-3.5 py-2.5 text-sm font-medium text-red-700">
+            <Flame className="mt-0.5 size-4 shrink-0" />
+            <span>阅后即焚：解锁查看后，服务端将立即销毁该内容。</span>
           </div>
+        ) : null}
 
-          <DialogTitle>{mode === 'manage' ? (hasPassword ? '管理访问密码' : '设置访问密码') : '输入访问密码'}</DialogTitle>
-          <DialogDescription>
-            {mode === 'manage'
-              ? '设置后，读写与删除该剪切板均会通过独立派生的鉴权令牌验证。'
-              : '这个名称下的内容已加密保护，请输入密码后查看。'}
-          </DialogDescription>
-
-          {mode === 'unlock' && burnAfterRead ? (
-            <div className="mt-4 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-sm font-medium text-red-700">
-              <Flame className="mt-0.5 shrink-0" size={16} />
-              <span>阅后即焚：解锁查看后，服务端将立即销毁该内容。</span>
-            </div>
-          ) : null}
-
-          <label className="mt-5 grid gap-2 text-sm text-slate-500">
+        <form className="flex flex-col gap-3" onSubmit={submit}>
+          <label className="grid gap-1.5 text-xs font-semibold opacity-70">
             当前名称
-            <input className="h-10 rounded-lg border border-slate-200 bg-slate-50 px-3 text-slate-600 outline-none" readOnly value={noteId} />
+            <input
+              className="h-11 rounded-full bg-current/8 px-4 text-sm font-medium outline-none opacity-80"
+              readOnly
+              value={noteId}
+            />
           </label>
 
-          <label className="mt-3 grid gap-2 text-sm text-slate-500">
+          <label className="grid gap-1.5 text-xs font-semibold opacity-70">
             {mode === 'manage' && hasPassword ? '新密码' : '密码'}
             <div className="relative">
               <input
                 autoFocus
-                className="h-11 w-full rounded-lg border border-slate-200 bg-white pl-3 pr-10 text-slate-900 outline-none focus:border-primary focus:ring-4 focus:ring-primary/10"
+                className="h-11 w-full rounded-full bg-current/8 pl-4 pr-11 text-sm font-medium outline-none placeholder:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF] disabled:opacity-50"
                 disabled={submitting}
                 onChange={(event) => {
                   setPassword(event.target.value);
@@ -125,20 +127,20 @@ export function PasswordDialog({
               />
               <button
                 aria-label={showPassword ? '隐藏密码' : '显示密码'}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:text-slate-700"
+                className="absolute right-2.5 top-1/2 grid size-8 -translate-y-1/2 cursor-pointer place-items-center rounded-full opacity-60 transition hover:bg-current/10 hover:opacity-100"
                 onClick={() => setShowPassword((value) => !value)}
                 type="button"
               >
-                {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
               </button>
             </div>
           </label>
 
           {mode === 'manage' ? (
-            <label className="mt-3 grid gap-2 text-sm text-slate-500">
+            <label className="grid gap-1.5 text-xs font-semibold opacity-70">
               确认密码
               <input
-                className="h-11 rounded-lg border border-slate-200 bg-white px-3 text-slate-900 outline-none focus:border-primary focus:ring-4 focus:ring-primary/10"
+                className="h-11 w-full rounded-full bg-current/8 px-4 text-sm font-medium outline-none placeholder:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF] disabled:opacity-50"
                 disabled={submitting}
                 onChange={(event) => {
                   setConfirmPassword(event.target.value);
@@ -152,32 +154,36 @@ export function PasswordDialog({
           ) : null}
 
           {displayError ? (
-            <div className="mt-3 rounded-lg border border-red-100 bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">
+            <div
+              className="rounded-2xl border border-red-200/80 bg-red-500/10 px-3.5 py-2 text-sm font-medium text-red-700"
+              role="alert"
+            >
               {displayError}
             </div>
           ) : null}
 
-          <button
-            className="mt-5 h-11 w-full rounded-lg bg-primary font-semibold text-white transition hover:bg-blue-700 disabled:opacity-60"
-            disabled={submitting}
-            type="submit"
-          >
-            {submitting
-              ? '处理中...'
-              : mode === 'manage'
-                ? hasPassword
-                  ? '更新密码并重新加密'
-                  : '保存密码并加密'
-                : '解锁查看'}
-          </button>
+          <GlassDialogFooter>
+            {onCancel ? <GlassDialogClose disabled={submitting}>取消</GlassDialogClose> : null}
+            <GlassDialogClose disabled={submitting} type="submit" variant="solid">
+              {submitting
+                ? '处理中...'
+                : mode === 'manage'
+                  ? hasPassword
+                    ? '更新密码并重新加密'
+                    : '保存密码并加密'
+                  : '解锁查看'}
+            </GlassDialogClose>
+          </GlassDialogFooter>
 
           {mode === 'manage' && hasPassword && onRemove ? (
             confirmRemove ? (
-              <div className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3">
-                <p className="text-xs font-semibold text-red-700">移除密码后，知道该名称的人即可直接读写此剪切板，确定移除吗？</p>
+              <div className="rounded-2xl border border-red-200/80 bg-red-500/10 p-3">
+                <p className="text-xs font-semibold text-red-700">
+                  移除密码后，知道该名称的人即可直接读写此剪切板，确定移除吗？
+                </p>
                 <div className="mt-2.5 grid grid-cols-2 gap-2">
                   <button
-                    className="h-9 rounded-lg bg-white text-xs font-semibold text-slate-600"
+                    className="h-10 cursor-pointer rounded-full bg-current/10 text-xs font-semibold transition hover:bg-current/15 disabled:opacity-50"
                     disabled={submitting}
                     onClick={() => setConfirmRemove(false)}
                     type="button"
@@ -185,7 +191,7 @@ export function PasswordDialog({
                     取消
                   </button>
                   <button
-                    className="h-9 rounded-lg bg-red-600 text-xs font-semibold text-white disabled:opacity-60"
+                    className="h-10 cursor-pointer rounded-full bg-[#ff383c] text-xs font-semibold text-white transition hover:brightness-95 disabled:opacity-50"
                     disabled={submitting}
                     onClick={onRemove}
                     type="button"
@@ -196,18 +202,18 @@ export function PasswordDialog({
               </div>
             ) : (
               <button
-                className="mt-3 flex h-10 w-full items-center justify-center gap-1.5 rounded-lg text-sm font-semibold text-red-600 transition hover:bg-red-50 disabled:opacity-60"
+                className="flex h-10 w-full cursor-pointer items-center justify-center gap-1.5 rounded-full text-sm font-semibold text-[#ff383c] transition hover:bg-red-500/10 disabled:opacity-50"
                 disabled={submitting}
                 onClick={() => setConfirmRemove(true)}
                 type="button"
               >
-                <ShieldOff size={15} />
+                <ShieldOff className="size-4" />
                 移除访问密码
               </button>
             )
           ) : null}
         </form>
-      </DialogContent>
-    </Dialog>
+      </GlassDialogContent>
+    </GlassDialog>
   );
 }

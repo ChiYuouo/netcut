@@ -1,21 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Flame, GitMerge, RotateCw } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { toast } from 'sonner';
+import { GlassButton } from '@/components/liquid-glass';
+import {
+  GlassDialog,
+  GlassDialogClose,
+  GlassDialogContent,
+  GlassDialogDescription,
+  GlassDialogFooter,
+  GlassDialogIcon,
+  GlassDialogTitle,
+} from '@/components/liquid-glass/glass-dialog';
+import { toast } from '@/components/liquid-glass/glass-toast';
 import { accessNote, ApiError, burnNote, fetchNote, saveNote, type NoteMetadataResponse } from '../api';
 import { EditorPane } from '../components/EditorPane';
 import { Header } from '../components/Header';
 import { MobileActionSheet } from '../components/MobileActionSheet';
 import { PasswordDialog } from '../components/PasswordDialog';
 import { Sidebar } from '../components/Sidebar';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogTitle,
-} from '../components/ui/AlertDialog';
 import { ttlOptions, useNoteStore, type SavedWorkspace, type TtlPreset } from '../store/noteStore';
 import { decryptWithKey, decryptWorkspaceText, deriveUnlockMaterials, encryptWorkspaceText } from '../utils/crypto';
 import { formatRemaining } from '../utils/time';
@@ -193,7 +195,11 @@ export function WorkspaceView() {
     setNoteLoadState(targetNoteId, { status: 'loading' });
     setConflictState(null);
     setPasswordError('');
-    toast.loading('正在读取云端剪切板...', { id: LOAD_TOAST_ID });
+    const loadingTimer = window.setTimeout(() => {
+      if (!isStale()) {
+        toast.loading('正在读取云端剪切板...', { id: LOAD_TOAST_ID });
+      }
+    }, 250);
 
     let lockedMeta: NoteMetadataResponse | null = null;
 
@@ -295,7 +301,7 @@ export function WorkspaceView() {
           passwordProtected: false,
         });
         setNoteLoadState(targetNoteId, { status: 'ready' });
-        toast.success(`已新建云端剪切板 ${targetNoteId}`, { id: LOAD_TOAST_ID });
+        toast.success('已新建云端剪切板', { id: LOAD_TOAST_ID, description: targetNoteId });
         return;
       }
 
@@ -324,6 +330,8 @@ export function WorkspaceView() {
       setPasswordError('');
       setNoteLoadState(targetNoteId, { status: 'error', message: errorMessage });
       toast.error(errorMessage, { id: LOAD_TOAST_ID });
+    } finally {
+      window.clearTimeout(loadingTimer);
     }
   }
 
@@ -476,7 +484,9 @@ export function WorkspaceView() {
     }
 
     updateWorkspace(currentActive.noteId, { saveState: 'saving', error: undefined });
-    toast.loading('正在保存当前名称下的所有标签...', { id: SAVE_TOAST_ID });
+    const savingTimer = window.setTimeout(() => {
+      toast.loading('正在保存当前名称下的所有标签...', { id: SAVE_TOAST_ID });
+    }, 250);
 
     try {
       const encrypted = await encryptWorkspaceText(serializedPayload, currentActive.noteId, {
@@ -549,6 +559,8 @@ export function WorkspaceView() {
       });
       toast.error(message, { id: SAVE_TOAST_ID });
       return false;
+    } finally {
+      window.clearTimeout(savingTimer);
     }
   }
 
@@ -727,21 +739,26 @@ export function WorkspaceView() {
               <span>{loadState.message}</span>
             </div>
             <div className="flex items-center gap-2">
-              <button
-                className="flex h-9 items-center gap-1.5 rounded-xl bg-red-600 px-3 text-xs font-semibold text-white hover:bg-red-700"
+              <GlassButton
+                className="bg-red-600 text-white"
+                icon={<RotateCw />}
+                iconPosition="start"
+                material="tinted"
                 onClick={() => void loadWorkspace(noteId)}
-                type="button"
+                pull={false}
+                size="sm"
               >
-                <RotateCw size={14} />
                 重试加载
-              </button>
-              <button
-                className="glass-button h-9 rounded-xl px-3 text-xs font-semibold text-slate-700"
+              </GlassButton>
+              <GlassButton
+                className="bg-white text-slate-700"
+                material="tinted"
                 onClick={() => backHome(true)}
-                type="button"
+                pull={false}
+                size="sm"
               >
                 返回首页
-              </button>
+              </GlassButton>
             </div>
           </div>
         ) : null}
@@ -759,20 +776,24 @@ export function WorkspaceView() {
               </span>
             </div>
             <div className="flex items-center gap-2">
-              <button
-                className="glass-button h-9 rounded-xl px-3 text-xs font-semibold text-slate-700"
+              <GlassButton
+                className="bg-white text-slate-700"
+                material="tinted"
                 onClick={() => void loadWorkspace(noteId, activeTab.password)}
-                type="button"
+                pull={false}
+                size="sm"
               >
                 拉取云端最新
-              </button>
-              <button
-                className="h-9 rounded-xl bg-amber-600 px-3 text-xs font-semibold text-white hover:bg-amber-700"
+              </GlassButton>
+              <GlassButton
+                className="bg-amber-600 text-white"
+                material="tinted"
                 onClick={() => void saveWorkspace({ force: true })}
-                type="button"
+                pull={false}
+                size="sm"
               >
                 覆盖云端（强制保存）
-              </button>
+              </GlassButton>
             </div>
           </div>
         ) : null}
@@ -804,96 +825,86 @@ export function WorkspaceView() {
         </main>
       </div>
 
-      <AlertDialog open={loadState.status === 'burn-confirm'}>
-        <AlertDialogContent>
-          <div className="mb-5 grid size-12 place-items-center rounded-xl bg-red-50 text-red-600">
-            <Flame size={24} />
-          </div>
-          <AlertDialogTitle>阅后即焚内容</AlertDialogTitle>
-          <AlertDialogDescription>
-            剪切板 <span className="font-mono font-semibold text-slate-900">{noteId}</span> 已设置为阅后即焚。点击查看后，服务端将立即销毁该记录，其他人或刷新后将无法再次读取。
-          </AlertDialogDescription>
-          <div className="mt-6 grid gap-2.5">
-            <AlertDialogAction
-              className="w-full bg-red-600 hover:bg-red-700"
-              disabled={consumingBurn}
-              onClick={(event) => {
-                event.preventDefault();
-                void consumeBurnNote();
-              }}
-            >
-              <Flame size={17} />
-              {consumingBurn ? '正在读取并销毁...' : '查看内容（查看后将立即销毁）'}
-            </AlertDialogAction>
-            <AlertDialogCancel className="w-full" disabled={consumingBurn} onClick={() => backHome(true)}>
+      <GlassDialog alert dismissible={false} open={loadState.status === 'burn-confirm'}>
+        <GlassDialogContent>
+          <GlassDialogIcon className="bg-red-500/12 text-red-600">
+            <Flame />
+          </GlassDialogIcon>
+          <GlassDialogTitle>阅后即焚内容</GlassDialogTitle>
+          <GlassDialogDescription>
+            剪切板 <span className="font-mono font-semibold">{noteId}</span> 已设置为阅后即焚。点击查看后，服务端将立即销毁该记录，其他人或刷新后将无法再次读取。
+          </GlassDialogDescription>
+          <GlassDialogFooter stack>
+            <GlassDialogClose disabled={consumingBurn} onClick={() => backHome(true)}>
               暂不查看，返回首页
-            </AlertDialogCancel>
-          </div>
-        </AlertDialogContent>
-      </AlertDialog>
+            </GlassDialogClose>
+            <GlassDialogClose action={consumeBurnNote} disabled={consumingBurn} variant="destructive">
+              {consumingBurn ? '正在读取并销毁...' : '查看内容（查看后将立即销毁）'}
+            </GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
 
-      <AlertDialog onOpenChange={setLeaveConfirmOpen} open={leaveConfirmOpen}>
-        <AlertDialogContent>
-          <div className="mb-5 grid size-12 place-items-center rounded-xl bg-amber-50 text-amber-600">
-            <AlertTriangle size={24} />
-          </div>
-          <AlertDialogTitle>有未保存的修改</AlertDialogTitle>
-          <AlertDialogDescription>
+      <GlassDialog alert onOpenChange={(open) => setLeaveConfirmOpen(open)} open={leaveConfirmOpen}>
+        <GlassDialogContent>
+          <GlassDialogIcon className="bg-amber-500/12 text-amber-600">
+            <AlertTriangle />
+          </GlassDialogIcon>
+          <GlassDialogTitle>有未保存的修改</GlassDialogTitle>
+          <GlassDialogDescription>
             当前工作区仍有未保存到云端的改动，离开后这些修改将丢失。
-          </AlertDialogDescription>
-          <div className="mt-6 grid grid-cols-2 gap-2.5">
-            <AlertDialogCancel className="h-11">继续编辑</AlertDialogCancel>
-            <AlertDialogAction className="bg-red-600 hover:bg-red-700" onClick={() => backHome(true)}>
+          </GlassDialogDescription>
+          <GlassDialogFooter>
+            <GlassDialogClose>继续编辑</GlassDialogClose>
+            <GlassDialogClose onClick={() => backHome(true)} variant="destructive">
               放弃并返回首页
-            </AlertDialogAction>
-          </div>
-        </AlertDialogContent>
-      </AlertDialog>
+            </GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
 
-      <AlertDialog onOpenChange={setRefreshConfirmOpen} open={refreshConfirmOpen}>
-        <AlertDialogContent>
-          <div className="mb-5 grid size-12 place-items-center rounded-xl bg-amber-50 text-amber-600">
-            <RotateCw size={24} />
-          </div>
-          <AlertDialogTitle>放弃未保存修改并刷新？</AlertDialogTitle>
-          <AlertDialogDescription>
+      <GlassDialog alert onOpenChange={(open) => setRefreshConfirmOpen(open)} open={refreshConfirmOpen}>
+        <GlassDialogContent>
+          <GlassDialogIcon className="bg-amber-500/12 text-amber-600">
+            <RotateCw />
+          </GlassDialogIcon>
+          <GlassDialogTitle>放弃未保存修改并刷新？</GlassDialogTitle>
+          <GlassDialogDescription>
             从云端拉取最新内容会覆盖当前尚未保存的本地修改。
-          </AlertDialogDescription>
-          <div className="mt-6 grid grid-cols-2 gap-2.5">
-            <AlertDialogCancel className="h-11">取消</AlertDialogCancel>
-            <AlertDialogAction className="bg-amber-600 hover:bg-amber-700" onClick={() => handleRefresh(true)}>
+          </GlassDialogDescription>
+          <GlassDialogFooter>
+            <GlassDialogClose>取消</GlassDialogClose>
+            <GlassDialogClose onClick={() => handleRefresh(true)} variant="destructive">
               放弃并刷新
-            </AlertDialogAction>
-          </div>
-        </AlertDialogContent>
-      </AlertDialog>
+            </GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
 
-      <AlertDialog onOpenChange={setDestroyConfirmOpen} open={destroyConfirmOpen}>
-        <AlertDialogContent>
-          <div className="mb-5 grid size-12 place-items-center rounded-xl bg-red-50 text-red-600">
-            <Flame size={24} />
-          </div>
-          <AlertDialogTitle>彻底销毁云端剪切板</AlertDialogTitle>
-          <AlertDialogDescription>
-            确定要立即删除云端工作区 <span className="font-mono font-semibold text-slate-900">{noteId}</span>（含全部标签页）吗？此操作不可撤销。
-          </AlertDialogDescription>
-          <div className="mt-6 grid grid-cols-2 gap-2.5">
-            <AlertDialogCancel className="h-11" disabled={destroying}>
-              取消
-            </AlertDialogCancel>
-            <AlertDialogAction
-              className="bg-red-600 hover:bg-red-700"
-              disabled={destroying}
-              onClick={(event) => {
-                event.preventDefault();
-                void destroyWorkspace();
-              }}
-            >
+      <GlassDialog
+        alert
+        dismissible={!destroying}
+        onOpenChange={(open) => {
+          if (!destroying) setDestroyConfirmOpen(open);
+        }}
+        open={destroyConfirmOpen}
+      >
+        <GlassDialogContent>
+          <GlassDialogIcon className="bg-red-500/12 text-red-600">
+            <Flame />
+          </GlassDialogIcon>
+          <GlassDialogTitle>彻底销毁云端剪切板</GlassDialogTitle>
+          <GlassDialogDescription>
+            确定要立即删除云端工作区 <span className="font-mono font-semibold">{noteId}</span>（含全部标签页）吗？此操作不可撤销。
+          </GlassDialogDescription>
+          <GlassDialogFooter>
+            <GlassDialogClose disabled={destroying}>取消</GlassDialogClose>
+            <GlassDialogClose action={destroyWorkspace} disabled={destroying} variant="destructive">
               {destroying ? '销毁中...' : '确认彻底销毁'}
-            </AlertDialogAction>
-          </div>
-        </AlertDialogContent>
-      </AlertDialog>
+            </GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
 
       <MobileActionSheet
         canDestroy={canEdit && activeTab.version > 0}

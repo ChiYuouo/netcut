@@ -14,9 +14,10 @@ import {
   Trash2,
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
+import { GlassButton, GlassInput, GlassSelect } from '@/components/liquid-glass';
+import { GLASS_INPUT_OPTICS } from './glassTheme';
 import { ttlOptions, type NoteTab, type SaveState, type TtlPreset } from '../store/noteStore';
 import { countWords, formatDateTime, formatRemaining } from '../utils/time';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/Select';
 
 type SidebarProps = {
   tab: NoteTab;
@@ -96,32 +97,39 @@ export function Sidebar({
             <h2 className="font-heading text-lg font-bold text-slate-900">设置</h2>
           </div>
 
-          <label className="mb-4 grid gap-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
-            便签名称
-            <span className="relative">
-              <Tag className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
-              <input
-                className="h-12 w-full rounded-2xl border border-slate-200/70 bg-white/75 pl-10 pr-4 text-sm font-semibold normal-case tracking-normal text-slate-700 outline-none transition placeholder:font-normal placeholder:text-slate-400 hover:border-blue-200 focus:border-primary focus:ring-4 focus:ring-primary/10 disabled:cursor-not-allowed disabled:opacity-60"
-                disabled={!canEdit}
-                maxLength={40}
-                onChange={(event) => onTitleChange(event.target.value)}
-                placeholder="未命名便签"
-                value={tab.title}
-              />
-            </span>
-          </label>
-
-          <div className="grid gap-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
-            <span>保存时长</span>
-            <DurationPicker disabled={!canEdit} onChange={onTtlChange} value={tab.ttl} />
+          <div className="mb-4 grid gap-2">
+            <label
+              className="text-xs font-semibold uppercase tracking-wider text-slate-500"
+              htmlFor="sidebar-tab-title"
+            >
+              便签名称
+            </label>
+            <GlassInput
+              aria-label="便签名称"
+              className="w-full bg-white text-slate-800"
+              clearLabel="清空便签名称"
+              disabled={!canEdit}
+              id="sidebar-tab-title"
+              inputClassName="text-sm"
+              material="tinted"
+              maxLength={40}
+              onValueChange={(nextValue) => onTitleChange(nextValue)}
+              optics={GLASS_INPUT_OPTICS}
+              placeholder="未命名便签"
+              size="lg"
+              start={<Tag />}
+              value={tab.title}
+            />
           </div>
 
+          <DurationPicker disabled={!canEdit} onChange={onTtlChange} value={tab.ttl} />
+
           {tab.ttl === 'burn' ? (
-            <div className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">
+            <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">
               阅后即焚：首次读取后自动删除。
             </div>
           ) : (
-            <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-700">
+            <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-700">
               过期时间：{tab.expiresAt ? countdown : describePendingTtl(tab.ttl)}
             </div>
           )}
@@ -162,7 +170,7 @@ export function Sidebar({
             <div className="border-t border-slate-200/60 pt-4">
               <div className="mb-2 text-[10px] font-semibold uppercase tracking-widest text-slate-400">最后同步</div>
               <div className="flex items-center justify-between gap-3">
-                <span className="min-w-0 truncate font-mono text-sm text-slate-600">{formatDateTime(tab.updatedAt)}</span>
+                <span className="min-w-0 truncate text-sm font-medium tabular-nums text-slate-700">{formatDateTime(tab.updatedAt)}</span>
                 <History size={16} className="shrink-0 text-slate-400" />
               </div>
             </div>
@@ -172,71 +180,90 @@ export function Sidebar({
         <section className="glass-panel rounded-2xl p-4 sm:rounded-3xl sm:p-5">
           <h2 className="mb-3 font-heading text-lg font-bold text-slate-900">快捷操作</h2>
           <div className="grid gap-2">
-            <button
-              className={`flex h-11 items-center justify-center gap-2 rounded-xl px-3 text-sm font-semibold text-white transition-[background-color,box-shadow,transform] duration-150 active:scale-[0.98] ${
-                copiedText ? 'bg-emerald-600 hover:bg-emerald-700' : 'bg-primary hover:bg-blue-700'
-              }`}
+            <GlassButton
+              className={`w-full text-white ${copiedText ? 'bg-emerald-600' : 'bg-primary'}`}
+              icon={copiedText ? <Check /> : <ClipboardCopy />}
+              iconPosition="start"
+              material="tinted"
               onClick={onCopyText}
-              type="button"
+              pull={false}
+              size="md"
             >
-              {copiedText ? <Check className="icon-pop" size={17} /> : <ClipboardCopy size={17} />}
               {copiedText ? '已复制内容' : '复制内容'}
-            </button>
+            </GlassButton>
             <div className="grid grid-cols-2 gap-2">
-              <button
-                className="glass-button flex h-10 items-center justify-center gap-2 rounded-xl text-sm font-semibold text-slate-700 hover:text-blue-600"
+              <GlassButton
+                className="w-full bg-white text-slate-700"
+                icon={<Download />}
+                iconPosition="start"
+                material="tinted"
                 onClick={onDownload}
-                type="button"
+                pull={false}
+                size="md"
               >
-                <Download size={16} />
                 下载
-              </button>
-              <button
-                className="glass-button flex h-10 items-center justify-center gap-2 rounded-xl text-sm font-semibold text-blue-700 disabled:opacity-60"
+              </GlassButton>
+              <GlassButton
+                className="w-full bg-white text-primary"
                 disabled={!canSave}
+                icon={<Save />}
+                iconPosition="start"
+                material="tinted"
                 onClick={onSave}
+                pull={false}
+                size="md"
                 title="保存 (Ctrl+S)"
-                type="button"
               >
-                <Save size={16} />
                 保存
-              </button>
+              </GlassButton>
             </div>
             {canDestroy ? (
-              <button
-                className="flex h-10 items-center justify-center gap-2 rounded-xl border border-red-200/80 bg-red-50/70 text-sm font-semibold text-red-600 transition hover:bg-red-100/80"
+              <GlassButton
+                className="w-full bg-red-600 text-white"
+                icon={<Trash2 />}
+                iconPosition="start"
+                material="tinted"
                 onClick={onDestroy}
-                type="button"
+                pull={false}
+                size="md"
               >
-                <Trash2 size={15} />
                 销毁云端剪切板
-              </button>
+              </GlassButton>
             ) : null}
           </div>
         </section>
 
         <section className="glass-panel rounded-2xl p-4 sm:rounded-3xl sm:p-5">
           <h2 className="mb-3 font-heading text-lg font-bold text-slate-900">分享</h2>
-          <label className="grid gap-2 text-xs text-slate-500">
-            当前完整链接
-            <div className="flex gap-2">
-              <input
-                className="h-10 min-w-0 flex-1 rounded-lg border border-slate-200 bg-white/70 px-3 text-sm text-slate-600 outline-none"
+          <div className="grid gap-2 text-xs text-slate-500">
+            <label htmlFor="sidebar-share-url">当前完整链接</label>
+            <div className="flex items-center gap-2">
+              <GlassInput
+                aria-label="当前完整链接"
+                className="w-full min-w-0 flex-1 bg-white text-slate-700"
+                clearable={false}
+                id="sidebar-share-url"
+                inputClassName="font-mono text-xs text-slate-600"
+                material="tinted"
+                optics={GLASS_INPUT_OPTICS}
                 readOnly
+                size="md"
                 value={tab.shareUrl}
               />
-              <button
-                className="glass-button grid size-10 shrink-0 place-items-center rounded-lg text-slate-600 hover:text-blue-600"
+              <GlassButton
+                aria-label="复制链接"
+                className="w-10 !px-0 shrink-0 bg-white text-slate-700"
+                icon={copiedLink ? <Check className="text-emerald-600" /> : <Link2 />}
+                material="tinted"
                 onClick={onCopyLink}
+                pull={false}
+                size="md"
                 title="复制链接"
-                type="button"
-              >
-                {copiedLink ? <Check className="icon-pop text-emerald-600" size={16} /> : <Link2 size={16} />}
-              </button>
+              />
             </div>
-          </label>
+          </div>
 
-          <div className="mt-3 grid aspect-square place-items-center rounded-xl border border-dashed border-slate-300 bg-white/45 p-4 text-center text-slate-400">
+          <div className="mt-4 grid aspect-square place-items-center rounded-xl border border-dashed border-slate-300 bg-white/45 p-4 text-center text-slate-400">
             {tab.shareUrl ? (
               <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
                 <QRCodeSVG bgColor="#ffffff" fgColor="#0f172a" level="M" size={176} value={tab.shareUrl} />
@@ -250,15 +277,19 @@ export function Sidebar({
           </div>
 
           {tab.shareUrl ? (
-            <a
-              className="mt-3 flex items-center justify-center gap-2 text-xs font-semibold text-primary hover:text-blue-700"
-              href={tab.shareUrl}
-              rel="noreferrer"
-              target="_blank"
+            <GlassButton
+              asChild
+              className="mt-3 w-full bg-white text-primary"
+              icon={<ExternalLink />}
+              iconPosition="start"
+              material="tinted"
+              pull={false}
+              size="sm"
             >
-              <ExternalLink size={14} />
-              新窗口打开
-            </a>
+              <a href={tab.shareUrl} rel="noreferrer" target="_blank">
+                新窗口打开
+              </a>
+            </GlassButton>
           ) : null}
         </section>
       </div>
@@ -276,18 +307,16 @@ export function DurationPicker({
   onChange: (value: TtlPreset) => void;
 }) {
   return (
-    <Select disabled={disabled} onValueChange={(nextValue) => onChange(nextValue as TtlPreset)} value={value}>
-      <SelectTrigger aria-label="保存时长">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {ttlOptions.map((option) => (
-          <SelectItem key={option.value} value={option.value}>
-            {option.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+    <GlassSelect
+      className="w-full"
+      disabled={disabled}
+      label={<span className="text-xs font-semibold uppercase tracking-wider text-slate-500">保存时长</span>}
+      onValueChange={(nextValue) => {
+        if (nextValue) onChange(nextValue as TtlPreset);
+      }}
+      options={ttlOptions.map((option) => ({ value: option.value, label: option.label }))}
+      value={value}
+    />
   );
 }
 
@@ -295,7 +324,7 @@ function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-xl border border-white/70 bg-white/75 px-2 py-3 shadow-sm">
       <dt className="text-[10px] font-semibold uppercase tracking-widest text-slate-500">{label}</dt>
-      <dd className="mt-1 font-mono text-2xl font-bold text-slate-900">{value}</dd>
+      <dd className="mt-1 text-2xl font-bold tabular-nums text-slate-900">{value}</dd>
     </div>
   );
 }
