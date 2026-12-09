@@ -1,18 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Flame, GitMerge, RotateCw } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { GlassButton, GlassCard } from '@/components/liquid-glass';
-import { GLASS_CARD_DEFAULTS, GLASS_ERROR_CARD_OPTICS, GLASS_WARNING_CARD_OPTICS } from '../components/glassTheme';
+import { toast } from 'sonner';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import {
-  GlassDialog,
-  GlassDialogClose,
-  GlassDialogContent,
-  GlassDialogDescription,
-  GlassDialogFooter,
-  GlassDialogIcon,
-  GlassDialogTitle,
-} from '@/components/liquid-glass/glass-dialog';
-import { toast } from '@/components/liquid-glass/glass-toast';
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogMedia,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { Button } from '@/components/ui/button';
 import { accessNote, ApiError, burnNote, fetchNote, saveNote, type NoteMetadataResponse } from '../api';
 import { EditorPane } from '../components/EditorPane';
 import { Header } from '../components/Header';
@@ -166,7 +168,11 @@ export function WorkspaceView() {
   }, []);
 
   if (!active) {
-    return <div className="app-surface grid min-h-screen place-items-center text-slate-500">正在打开工作台...</div>;
+    return (
+      <div className="grid min-h-screen place-items-center bg-muted/30 text-muted-foreground">
+        正在打开工作台...
+      </div>
+    );
   }
 
   const activeTab = active;
@@ -714,7 +720,7 @@ export function WorkspaceView() {
             : '在此输入或粘贴内容...';
 
   return (
-    <div className="app-surface min-h-screen text-slate-900">
+    <div className="min-h-screen bg-muted/30 text-foreground">
       <div className="mx-auto flex min-h-[100svh] w-full max-w-7xl flex-col gap-4 px-3 py-3 sm:gap-6 sm:px-6 sm:py-4 lg:px-8 lg:pb-8">
         <Header
           activeId={active.localId}
@@ -739,78 +745,48 @@ export function WorkspaceView() {
         />
 
         {loadState.status === 'error' ? (
-          <GlassCard
-            blur={GLASS_CARD_DEFAULTS.blur}
-            className="ui-banner-enter flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3 text-sm text-red-800"
-            optics={GLASS_ERROR_CARD_OPTICS}
-            role="alert"
-            tint={0.62}
-          >
-            <div className="flex items-center gap-2 font-medium">
-              <AlertTriangle className="shrink-0 text-red-600" size={18} />
+          <Alert variant="destructive">
+            <AlertTriangle />
+            <AlertTitle>加载异常</AlertTitle>
+            <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
               <span>{loadState.message}</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <GlassButton
-                className="bg-red-600 text-white"
-                icon={<RotateCw />}
-                iconPosition="start"
-                material="tinted"
-                onClick={() => void loadWorkspace(noteId)}
-                pull={false}
-                size="sm"
-              >
-                重试加载
-              </GlassButton>
-              <GlassButton
-                className="bg-white text-slate-700"
-                material="tinted"
-                onClick={() => backHome(true)}
-                pull={false}
-                size="sm"
-              >
-                返回首页
-              </GlassButton>
-            </div>
-          </GlassCard>
+              <div className="flex items-center gap-2">
+                <Button onClick={() => void loadWorkspace(noteId)} size="sm" type="button" variant="destructive">
+                  <RotateCw data-icon="inline-start" />
+                  重试加载
+                </Button>
+                <Button onClick={() => backHome(true)} size="sm" type="button" variant="outline">
+                  返回首页
+                </Button>
+              </div>
+            </AlertDescription>
+          </Alert>
         ) : null}
 
         {conflictState ? (
-          <GlassCard
-            blur={GLASS_CARD_DEFAULTS.blur}
-            className="ui-banner-enter flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3 text-sm text-amber-900"
-            optics={GLASS_WARNING_CARD_OPTICS}
-            role="alert"
-            tint={0.62}
-          >
-            <div className="flex items-center gap-2 font-medium">
-              <GitMerge className="shrink-0 text-amber-600" size={18} />
+          <Alert className="border-amber-300 bg-amber-50/70 text-amber-950">
+            <GitMerge className="text-amber-600" />
+            <AlertTitle>保存冲突</AlertTitle>
+            <AlertDescription className="flex flex-wrap items-center justify-between gap-3 text-amber-900">
               <span>
                 {conflictState.message}
                 {conflictState.currentVersion ? `（云端版本 v${conflictState.currentVersion}）` : ''}
               </span>
-            </div>
-            <div className="flex items-center gap-2">
-              <GlassButton
-                className="bg-white text-slate-700"
-                material="tinted"
-                onClick={() => void loadWorkspace(noteId, activeTab.password)}
-                pull={false}
-                size="sm"
-              >
-                拉取云端最新
-              </GlassButton>
-              <GlassButton
-                className="bg-amber-600 text-white"
-                material="tinted"
-                onClick={() => void saveWorkspace({ force: true })}
-                pull={false}
-                size="sm"
-              >
-                覆盖云端（强制保存）
-              </GlassButton>
-            </div>
-          </GlassCard>
+              <div className="flex items-center gap-2">
+                <Button
+                  onClick={() => void loadWorkspace(noteId, activeTab.password)}
+                  size="sm"
+                  type="button"
+                  variant="outline"
+                >
+                  拉取云端最新
+                </Button>
+                <Button onClick={() => void saveWorkspace({ force: true })} size="sm" type="button">
+                  覆盖云端（强制保存）
+                </Button>
+              </div>
+            </AlertDescription>
+          </Alert>
         ) : null}
 
         <main className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_21rem] lg:gap-6">
@@ -840,86 +816,106 @@ export function WorkspaceView() {
         </main>
       </div>
 
-      <GlassDialog alert dismissible={false} open={loadState.status === 'burn-confirm'}>
-        <GlassDialogContent>
-          <GlassDialogIcon className="bg-red-500/12 text-red-600">
-            <Flame />
-          </GlassDialogIcon>
-          <GlassDialogTitle>阅后即焚内容</GlassDialogTitle>
-          <GlassDialogDescription>
-            剪切板 <span className="font-mono font-semibold">{noteId}</span> 已设置为阅后即焚。点击查看后，服务端将立即销毁该记录，其他人或刷新后将无法再次读取。
-          </GlassDialogDescription>
-          <GlassDialogFooter stack>
-            <GlassDialogClose disabled={consumingBurn} onClick={() => backHome(true)}>
+      <AlertDialog open={loadState.status === 'burn-confirm'}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogMedia className="bg-destructive/10 text-destructive">
+              <Flame />
+            </AlertDialogMedia>
+            <AlertDialogTitle>阅后即焚内容</AlertDialogTitle>
+            <AlertDialogDescription>
+              剪切板 <span className="font-mono font-semibold text-foreground">{noteId}</span> 已设置为阅后即焚。点击查看后，服务端将立即销毁该记录，其他人或刷新后将无法再次读取。
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="sm:flex-col sm:items-stretch">
+            <AlertDialogCancel disabled={consumingBurn} onClick={() => backHome(true)}>
               暂不查看，返回首页
-            </GlassDialogClose>
-            <GlassDialogClose action={consumeBurnNote} disabled={consumingBurn} variant="destructive">
+            </AlertDialogCancel>
+            <AlertDialogAction
+              disabled={consumingBurn}
+              onClick={(event) => {
+                event.preventDefault();
+                void consumeBurnNote();
+              }}
+              variant="destructive"
+            >
               {consumingBurn ? '正在读取并销毁...' : '查看内容（查看后将立即销毁）'}
-            </GlassDialogClose>
-          </GlassDialogFooter>
-        </GlassDialogContent>
-      </GlassDialog>
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
-      <GlassDialog alert onOpenChange={(open) => setLeaveConfirmOpen(open)} open={leaveConfirmOpen}>
-        <GlassDialogContent>
-          <GlassDialogIcon className="bg-amber-500/12 text-amber-600">
-            <AlertTriangle />
-          </GlassDialogIcon>
-          <GlassDialogTitle>有未保存的修改</GlassDialogTitle>
-          <GlassDialogDescription>
-            当前工作区仍有未保存到云端的改动，离开后这些修改将丢失。
-          </GlassDialogDescription>
-          <GlassDialogFooter>
-            <GlassDialogClose>继续编辑</GlassDialogClose>
-            <GlassDialogClose onClick={() => backHome(true)} variant="destructive">
+      <AlertDialog onOpenChange={setLeaveConfirmOpen} open={leaveConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogMedia className="bg-amber-500/10 text-amber-600">
+              <AlertTriangle />
+            </AlertDialogMedia>
+            <AlertDialogTitle>有未保存的修改</AlertDialogTitle>
+            <AlertDialogDescription>
+              当前工作区仍有未保存到云端的改动，离开后这些修改将丢失。
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>继续编辑</AlertDialogCancel>
+            <AlertDialogAction onClick={() => backHome(true)} variant="destructive">
               放弃并返回首页
-            </GlassDialogClose>
-          </GlassDialogFooter>
-        </GlassDialogContent>
-      </GlassDialog>
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
-      <GlassDialog alert onOpenChange={(open) => setRefreshConfirmOpen(open)} open={refreshConfirmOpen}>
-        <GlassDialogContent>
-          <GlassDialogIcon className="bg-amber-500/12 text-amber-600">
-            <RotateCw />
-          </GlassDialogIcon>
-          <GlassDialogTitle>放弃未保存修改并刷新？</GlassDialogTitle>
-          <GlassDialogDescription>
-            从云端拉取最新内容会覆盖当前尚未保存的本地修改。
-          </GlassDialogDescription>
-          <GlassDialogFooter>
-            <GlassDialogClose>取消</GlassDialogClose>
-            <GlassDialogClose onClick={() => handleRefresh(true)} variant="destructive">
+      <AlertDialog onOpenChange={setRefreshConfirmOpen} open={refreshConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogMedia className="bg-amber-500/10 text-amber-600">
+              <RotateCw />
+            </AlertDialogMedia>
+            <AlertDialogTitle>放弃未保存修改并刷新？</AlertDialogTitle>
+            <AlertDialogDescription>
+              从云端拉取最新内容会覆盖当前尚未保存的本地修改。
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogAction onClick={() => handleRefresh(true)} variant="destructive">
               放弃并刷新
-            </GlassDialogClose>
-          </GlassDialogFooter>
-        </GlassDialogContent>
-      </GlassDialog>
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
-      <GlassDialog
-        alert
-        dismissible={!destroying}
+      <AlertDialog
         onOpenChange={(open) => {
           if (!destroying) setDestroyConfirmOpen(open);
         }}
         open={destroyConfirmOpen}
       >
-        <GlassDialogContent>
-          <GlassDialogIcon className="bg-red-500/12 text-red-600">
-            <Flame />
-          </GlassDialogIcon>
-          <GlassDialogTitle>彻底销毁云端剪切板</GlassDialogTitle>
-          <GlassDialogDescription>
-            确定要立即删除云端工作区 <span className="font-mono font-semibold">{noteId}</span>（含全部标签页）吗？此操作不可撤销。
-          </GlassDialogDescription>
-          <GlassDialogFooter>
-            <GlassDialogClose disabled={destroying}>取消</GlassDialogClose>
-            <GlassDialogClose action={destroyWorkspace} disabled={destroying} variant="destructive">
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogMedia className="bg-destructive/10 text-destructive">
+              <Flame />
+            </AlertDialogMedia>
+            <AlertDialogTitle>彻底销毁云端剪切板</AlertDialogTitle>
+            <AlertDialogDescription>
+              确定要立即删除云端工作区 <span className="font-mono font-semibold text-foreground">{noteId}</span>（含全部标签页）吗？此操作不可撤销。
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={destroying}>取消</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={destroying}
+              onClick={(event) => {
+                event.preventDefault();
+                void destroyWorkspace();
+              }}
+              variant="destructive"
+            >
               {destroying ? '销毁中...' : '确认彻底销毁'}
-            </GlassDialogClose>
-          </GlassDialogFooter>
-        </GlassDialogContent>
-      </GlassDialog>
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <MobileActionSheet
         canDestroy={canEdit && activeTab.version > 0}

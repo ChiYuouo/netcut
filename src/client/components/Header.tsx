@@ -1,14 +1,12 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, Eraser, LockKeyhole, MoreHorizontal, Plus, RefreshCw, Save, ShieldCheck, X } from 'lucide-react';
-import {
-  GlassButton,
-  GlassButtonGroup,
-  GlassButtonGroupItem,
-  GlassButtonGroupSeparator,
-  GlassCard,
-  GlassLens,
-} from '@/components/liquid-glass';
-import { GLASS_CARD_DEFAULTS, GLASS_CARD_OPTICS } from './glassTheme';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { ButtonGroup } from '@/components/ui/button-group';
+import { Card, CardContent } from '@/components/ui/card';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { cn } from '@/lib/utils';
 import { SaveActionButton, type SaveSignal } from './SaveActionButton';
 import type { NoteTab, SaveState } from '../store/noteStore';
 
@@ -78,197 +76,217 @@ export function Header({
     onClear();
   }
 
+  const activeSaveState = active?.saveState ?? 'idle';
+
   return (
-    <GlassCard
+    <Card
       aria-label="顶部工具栏"
-      blur={GLASS_CARD_DEFAULTS.blur}
-      className="sticky top-2 z-30 rounded-xl px-3 py-3 sm:top-4 sm:rounded-2xl sm:px-4"
-      optics={GLASS_CARD_OPTICS}
+      className="sticky top-2 z-30 gap-0 bg-card/95 py-3 shadow-xs backdrop-blur-sm sm:top-4"
       role="banner"
-      tint={GLASS_CARD_DEFAULTS.tint}
     >
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+      <CardContent className="flex flex-col gap-3 px-3 sm:px-4 lg:flex-row lg:items-center">
         <div className="flex min-w-0 items-center gap-3">
-          <GlassButton
-            aria-label="返回首页"
-            className="w-10 !px-0 shrink-0 bg-white text-slate-700"
-            icon={<ArrowLeft />}
-            material="tinted"
-            onClick={onBack}
-            pull={false}
-            size="md"
-            title="返回首页"
-          />
-          <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary font-heading text-lg font-bold text-white shadow-md shadow-blue-600/20">
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                aria-label="返回首页"
+                className="shrink-0"
+                onClick={onBack}
+                size="icon"
+                type="button"
+                variant="outline"
+              >
+                <ArrowLeft />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>返回首页</TooltipContent>
+          </Tooltip>
+
+          <div className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary font-heading text-base font-bold text-primary-foreground shadow-xs">
             N
           </div>
           <div className="min-w-0">
-            <div className="font-heading text-lg font-bold tracking-normal text-slate-950">NetCut</div>
-            <div className="truncate text-xs text-slate-600">当前名称：{active?.noteId}</div>
+            <div className="font-heading text-base font-bold tracking-normal text-foreground">NetCut</div>
+            <div className="truncate text-xs text-muted-foreground">当前名称：{active?.noteId}</div>
           </div>
+
           <div className="ml-auto flex items-center lg:hidden">
-            <GlassButtonGroup aria-label="快捷操作" size="md">
-              <GlassButtonGroupItem
-                aria-label="从云端刷新"
-                className="px-0"
-                disabled={refreshing}
-                onClick={onRefresh}
-                title="从云端刷新"
-              >
-                <RefreshCw className={refreshing ? 'animate-spin' : ''} />
-              </GlassButtonGroupItem>
-              <GlassButtonGroupSeparator />
-              <GlassButtonGroupItem
-                aria-label="保存"
-                className="px-0 text-primary"
-                disabled={!canSave}
-                onClick={() => void onSave()}
-                title="保存 (Ctrl+S)"
-              >
-                <Save />
-              </GlassButtonGroupItem>
-              <GlassButtonGroupSeparator />
-              <GlassButtonGroupItem aria-label="更多操作" className="px-0" onClick={onMore} title="更多操作">
-                <MoreHorizontal />
-              </GlassButtonGroupItem>
-            </GlassButtonGroup>
+            <ButtonGroup aria-label="快捷操作">
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    aria-label="从云端刷新"
+                    disabled={refreshing}
+                    onClick={onRefresh}
+                    size="icon"
+                    type="button"
+                    variant="outline"
+                  >
+                    <RefreshCw className={refreshing ? 'animate-spin' : ''} />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>从云端刷新</TooltipContent>
+              </Tooltip>
+
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    aria-label="保存"
+                    disabled={!canSave}
+                    onClick={() => void onSave()}
+                    size="icon"
+                    type="button"
+                    variant="outline"
+                  >
+                    <Save />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>保存 (Ctrl+S)</TooltipContent>
+              </Tooltip>
+
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    aria-label="更多操作"
+                    onClick={onMore}
+                    size="icon"
+                    type="button"
+                    variant="outline"
+                  >
+                    <MoreHorizontal />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>更多操作</TooltipContent>
+              </Tooltip>
+            </ButtonGroup>
           </div>
         </div>
 
-        <nav className="pointer-events-none -mx-4 -mt-4 -mb-11 flex min-w-0 flex-1 snap-x items-center gap-2 overflow-x-auto overflow-y-hidden px-4 pt-4 pb-11 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          <div
-            aria-label="便签页"
-            className="pointer-events-auto relative isolate inline-flex h-10 shrink-0 items-center gap-1 rounded-full bg-black/[0.05] p-1"
-            data-glass-host=""
-            role="tablist"
-          >
-            <GlassLens disabled={tabs.length <= 1} value={activeId} />
-            {tabs.map((tab, index) => {
-              const isActive = tab.localId === activeId;
-              return (
-                <div
-                  aria-selected={isActive}
-                  className={`group relative inline-flex h-8 min-w-24 max-w-52 snap-start cursor-pointer select-none items-center gap-1.5 rounded-full px-3 text-sm font-semibold outline-none transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-[#3291FF] [[data-glass-moving]_&]:transition-none ${
-                    isActive
-                      ? 'text-slate-900 [[data-glass-traveling]_&]:text-slate-500'
-                      : 'text-slate-500 hover:text-slate-900'
-                  }`}
-                  key={tab.localId}
-                  onClick={() => onSelect(tab.localId)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter' || event.key === ' ') {
-                      event.preventDefault();
-                      onSelect(tab.localId);
-                    } else if (event.key === 'ArrowRight') {
-                      event.preventDefault();
-                      onSelect(tabs[(index + 1) % tabs.length].localId);
-                    } else if (event.key === 'ArrowLeft') {
-                      event.preventDefault();
-                      onSelect(tabs[(index - 1 + tabs.length) % tabs.length].localId);
-                    }
-                  }}
-                  role="tab"
-                  tabIndex={isActive ? 0 : -1}
-                >
-                  {isActive ? (
+        <nav className="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <Tabs className="min-w-0" onValueChange={onSelect} value={activeId}>
+            <TabsList aria-label="便签页" className="h-9">
+              {tabs.map((tab) => (
+                <div className="relative inline-flex items-center" key={tab.localId}>
+                  <TabsTrigger
+                    className={cn(
+                      'max-w-44 min-w-20 justify-start gap-1.5',
+                      tabs.length > 1 ? 'pr-7' : 'pr-2.5',
+                    )}
+                    value={tab.localId}
+                  >
+                    <span className="min-w-0 flex-1 truncate">{tab.title || '未命名便签'}</span>
                     <span
-                      aria-hidden="true"
-                      className="absolute inset-0 rounded-full bg-white shadow-xs [[data-glass-moving]_&]:opacity-0"
-                      data-glass-highlight=""
+                      className={cn(
+                        'size-1.5 shrink-0 rounded-full transition-colors',
+                        tab.saveState === 'saved'
+                          ? 'bg-emerald-500'
+                          : tab.saveState === 'error'
+                            ? 'bg-destructive'
+                            : 'bg-amber-500',
+                      )}
                     />
-                  ) : null}
-                  <span className="relative z-20 min-w-0 flex-1 truncate">{tab.title || '未命名便签'}</span>
-                  <span
-                    className={`relative z-20 size-1.5 shrink-0 rounded-full transition-colors duration-200 ${
-                      tab.saveState === 'saved'
-                        ? 'bg-emerald-500'
-                        : tab.saveState === 'error'
-                          ? 'bg-red-500'
-                          : 'bg-amber-500'
-                    }`}
-                  />
+                  </TabsTrigger>
                   {tabs.length > 1 ? (
-                    <button
+                    <Button
                       aria-label={`关闭 ${tab.title || '未命名便签'}`}
-                      className="relative z-20 grid size-5 shrink-0 place-items-center rounded-full text-slate-400 transition-[background-color,color,transform] duration-150 hover:bg-slate-200/80 hover:text-slate-700 active:scale-90"
+                      className="absolute right-1 z-10 size-5 rounded-sm text-muted-foreground hover:text-foreground"
                       onClick={(event) => {
                         event.stopPropagation();
                         onClose(tab.localId);
                       }}
-                      title="关闭标签"
+                      size="icon-xs"
                       type="button"
+                      variant="ghost"
                     >
-                      <X className="size-3.5" />
-                    </button>
+                      <X className="size-3" />
+                    </Button>
                   ) : null}
                 </div>
-              );
-            })}
-          </div>
-          <GlassButton
-            aria-label="在当前名称下新建标签"
-            className="pointer-events-auto w-10 !px-0 shrink-0 bg-white text-slate-700"
-            disabled={!canEdit}
-            icon={<Plus />}
-            material="tinted"
-            onClick={onAdd}
-            pull={false}
-            size="md"
-            title="在当前名称下新建标签"
-          />
+              ))}
+            </TabsList>
+          </Tabs>
+
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                aria-label="在当前名称下新建标签"
+                className="shrink-0"
+                disabled={!canEdit}
+                onClick={onAdd}
+                size="icon"
+                type="button"
+                variant="outline"
+              >
+                <Plus />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>在当前名称下新建标签</TooltipContent>
+          </Tooltip>
         </nav>
 
         <div className="hidden gap-2 lg:flex lg:items-center">
-          <GlassButtonGroup aria-label="工作区操作" size="md">
-            <GlassButtonGroupItem
-              aria-label="从云端刷新"
-              className="px-0"
-              disabled={refreshing}
-              onClick={onRefresh}
-              title="从云端刷新"
-            >
-              <RefreshCw className={refreshing ? 'animate-spin' : ''} />
-            </GlassButtonGroupItem>
-            <GlassButtonGroupSeparator />
-            <GlassButtonGroupItem
-              className={active?.passwordProtected ? 'text-primary' : ''}
+          <ButtonGroup aria-label="工作区操作">
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  aria-label="从云端刷新"
+                  disabled={refreshing}
+                  onClick={onRefresh}
+                  size="icon"
+                  type="button"
+                  variant="outline"
+                >
+                  <RefreshCw className={refreshing ? 'animate-spin' : ''} />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>从云端刷新</TooltipContent>
+            </Tooltip>
+
+            <Button
               disabled={!canEdit}
               onClick={onPassword}
+              type="button"
+              variant="outline"
             >
-              <LockKeyhole />
+              <LockKeyhole className={active?.passwordProtected ? 'text-emerald-600' : ''} data-icon="inline-start" />
               {active?.passwordProtected ? '已设密码' : '密码'}
-            </GlassButtonGroupItem>
-            <GlassButtonGroupSeparator />
-            <GlassButtonGroupItem
-              className={confirmClear ? 'text-red-600' : ''}
+            </Button>
+
+            <Button
+              className={confirmClear ? 'text-destructive hover:text-destructive' : ''}
               disabled={!canEdit || !active?.content}
               onClick={handleClearClick}
+              type="button"
+              variant="outline"
             >
-              <Eraser />
+              <Eraser data-icon="inline-start" />
               {confirmClear ? '确认清空' : '清空'}
-            </GlassButtonGroupItem>
-          </GlassButtonGroup>
-          <div
-            className={`flex h-10 items-center justify-center gap-2 rounded-full border px-3.5 text-sm font-semibold ${
-              active?.saveState === 'saved'
-                ? 'border-emerald-300/70 bg-emerald-500/14 text-emerald-800'
-                : active?.saveState === 'error'
-                  ? 'border-red-300/70 bg-red-500/14 text-red-800'
-                  : 'border-slate-200/80 bg-slate-900/[0.03] text-slate-700'
-            }`}
+            </Button>
+          </ButtonGroup>
+
+          <Badge
+            className="h-9 gap-1.5 rounded-md px-3 text-xs font-medium"
+            variant={
+              activeSaveState === 'error'
+                ? 'destructive'
+                : activeSaveState === 'saved'
+                  ? 'secondary'
+                  : 'outline'
+            }
           >
-            <ShieldCheck className="size-4" />
-            {active ? saveLabels[active.saveState] : saveLabels.idle}
-          </div>
+            <ShieldCheck className={activeSaveState === 'saved' ? 'text-emerald-600' : ''} />
+            {saveLabels[activeSaveState]}
+          </Badge>
+
           <SaveActionButton
             disabled={!canSave}
             noteId={active?.noteId}
             onSave={onSave}
             saveSignal={saveSignal}
-            saveState={active?.saveState ?? 'idle'}
+            saveState={activeSaveState}
           />
         </div>
-      </div>
-    </GlassCard>
+      </CardContent>
+    </Card>
   );
 }

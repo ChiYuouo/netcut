@@ -3,8 +3,10 @@ import {
   Check,
   CheckCircle2,
   ClipboardCopy,
+  Clock,
   Download,
   ExternalLink,
+  Flame,
   History,
   Link2,
   QrCode,
@@ -12,10 +14,20 @@ import {
   Settings,
   Tag,
   Trash2,
+  X,
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
-import { GlassButton, GlassCard, GlassInput, GlassSelect } from '@/components/liquid-glass';
-import { GLASS_CARD_DEFAULTS, GLASS_CARD_OPTICS, GLASS_INPUT_OPTICS } from './glassTheme';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Separator } from '@/components/ui/separator';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { cn } from '@/lib/utils';
 import { ttlOptions, type NoteTab, type SaveState, type TtlPreset } from '../store/noteStore';
 import { countWords, formatDateTime, formatRemaining } from '../utils/time';
 
@@ -37,31 +49,34 @@ type SidebarProps = {
   onTtlChange: (ttl: TtlPreset) => void;
 };
 
-const syncStatusStyles: Record<SaveState, { label: string; badgeClass: string; dotClass: string }> = {
+const syncStatusStyles: Record<
+  SaveState,
+  { label: string; variant: 'outline' | 'secondary' | 'destructive'; dotClass: string }
+> = {
   idle: {
     label: '待保存',
-    badgeClass: 'border-slate-200/80 bg-slate-900/[0.04] text-slate-700',
-    dotClass: 'bg-slate-400',
+    variant: 'outline',
+    dotClass: 'bg-muted-foreground',
   },
   dirty: {
     label: '未保存',
-    badgeClass: 'border-amber-300/65 bg-amber-500/14 text-amber-800',
+    variant: 'outline',
     dotClass: 'bg-amber-500',
   },
   saving: {
     label: '同步中',
-    badgeClass: 'border-blue-300/65 bg-blue-500/14 text-blue-800',
+    variant: 'secondary',
     dotClass: 'bg-blue-500',
   },
   saved: {
     label: '已同步',
-    badgeClass: 'border-emerald-300/65 bg-emerald-500/14 text-emerald-800',
+    variant: 'secondary',
     dotClass: 'bg-emerald-500',
   },
   error: {
     label: '同步失败',
-    badgeClass: 'border-red-300/65 bg-red-500/14 text-red-800',
-    dotClass: 'bg-red-500',
+    variant: 'destructive',
+    dotClass: 'bg-destructive',
   },
 };
 
@@ -89,233 +104,215 @@ export function Sidebar({
   return (
     <aside className="hidden w-full shrink-0 lg:block lg:w-84">
       <div className="space-y-4 lg:space-y-5">
-        <GlassCard
-          aria-label="设置"
-          blur={GLASS_CARD_DEFAULTS.blur}
-          className="rounded-2xl p-4 sm:rounded-3xl sm:p-5"
-          optics={GLASS_CARD_OPTICS}
-          tint={GLASS_CARD_DEFAULTS.tint}
-        >
-          <div className="mb-5 flex items-center gap-3">
-            <div className="grid size-8 place-items-center rounded-full border border-slate-200/75 bg-slate-900/[0.035] text-slate-700">
-              <Settings size={18} />
+        <Card aria-label="设置" className="shadow-xs">
+          <CardHeader className="pb-0">
+            <CardTitle className="flex items-center gap-2.5 text-base font-bold">
+              <div className="grid size-7 place-items-center rounded-md bg-muted text-muted-foreground">
+                <Settings className="size-4" />
+              </div>
+              <span>设置</span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid gap-2">
+              <Label className="text-xs font-semibold text-muted-foreground" htmlFor="sidebar-tab-title">
+                便签名称
+              </Label>
+              <InputGroup>
+                <InputGroupAddon align="inline-start">
+                  <Tag />
+                </InputGroupAddon>
+                <InputGroupInput
+                  aria-label="便签名称"
+                  disabled={!canEdit}
+                  id="sidebar-tab-title"
+                  maxLength={40}
+                  onChange={(event) => onTitleChange(event.target.value)}
+                  placeholder="未命名便签"
+                  value={tab.title}
+                />
+                {canEdit && tab.title ? (
+                  <InputGroupAddon align="inline-end">
+                    <InputGroupButton
+                      aria-label="清空便签名称"
+                      onClick={() => onTitleChange('')}
+                      size="icon-xs"
+                      variant="ghost"
+                    >
+                      <X />
+                    </InputGroupButton>
+                  </InputGroupAddon>
+                ) : null}
+              </InputGroup>
             </div>
-            <h2 className="font-heading text-lg font-bold text-slate-900">设置</h2>
-          </div>
 
-          <div className="mb-4 grid gap-2">
-            <label
-              className="text-xs font-semibold uppercase tracking-wider text-slate-600"
-              htmlFor="sidebar-tab-title"
-            >
-              便签名称
-            </label>
-            <GlassInput
-              aria-label="便签名称"
-              className="w-full bg-white text-slate-800"
-              clearLabel="清空便签名称"
-              disabled={!canEdit}
-              id="sidebar-tab-title"
-              inputClassName="text-sm"
-              material="tinted"
-              maxLength={40}
-              onValueChange={(nextValue) => onTitleChange(nextValue)}
-              optics={GLASS_INPUT_OPTICS}
-              placeholder="未命名便签"
-              size="lg"
-              start={<Tag />}
-              value={tab.title}
-            />
-          </div>
+            <DurationPicker disabled={!canEdit} onChange={onTtlChange} value={tab.ttl} />
 
-          <DurationPicker disabled={!canEdit} onChange={onTtlChange} value={tab.ttl} />
+            {tab.ttl === 'burn' ? (
+              <Alert variant="destructive">
+                <Flame />
+                <AlertDescription>阅后即焚：首次读取后自动删除。</AlertDescription>
+              </Alert>
+            ) : (
+              <Alert>
+                <Clock />
+                <AlertDescription>
+                  过期时间：{tab.expiresAt ? countdown : describePendingTtl(tab.ttl)}
+                </AlertDescription>
+              </Alert>
+            )}
+          </CardContent>
+        </Card>
 
-          {tab.ttl === 'burn' ? (
-            <div className="mt-4 rounded-xl border border-red-300/60 bg-red-500/12 px-3 py-2 text-sm font-semibold text-red-800">
-              阅后即焚：首次读取后自动删除。
-            </div>
-          ) : (
-            <div className="mt-4 rounded-xl border border-amber-300/60 bg-amber-500/14 px-3 py-2 text-sm font-semibold text-amber-800">
-              过期时间：{tab.expiresAt ? countdown : describePendingTtl(tab.ttl)}
-            </div>
-          )}
-        </GlassCard>
-
-        <GlassCard
-          aria-label="信息统计"
-          blur={GLASS_CARD_DEFAULTS.blur}
-          className="rounded-2xl p-4 sm:rounded-3xl sm:p-5"
-          optics={GLASS_CARD_OPTICS}
-          tint={GLASS_CARD_DEFAULTS.tint}
-        >
-          <div className="mb-5 flex items-center gap-3">
-            <div className="grid size-8 place-items-center rounded-full border border-slate-200/75 bg-slate-900/[0.035] text-slate-700">
-              <BarChart3 size={18} />
-            </div>
-            <h2 className="font-heading text-lg font-bold text-slate-900">信息统计</h2>
-          </div>
-
-          <div className="space-y-4">
-            <div className="flex items-center justify-between rounded-xl border border-slate-200/75 bg-slate-900/[0.025] p-3">
+        <Card aria-label="信息统计" className="shadow-xs">
+          <CardHeader className="pb-0">
+            <CardTitle className="flex items-center gap-2.5 text-base font-bold">
+              <div className="grid size-7 place-items-center rounded-md bg-muted text-muted-foreground">
+                <BarChart3 className="size-4" />
+              </div>
+              <span>信息统计</span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="flex items-center justify-between rounded-lg border bg-muted/30 p-3">
               <div className="flex items-center gap-2">
-                <div className="grid size-6 place-items-center rounded-full bg-blue-500/15 text-blue-700">
-                  <CheckCircle2 size={13} />
-                </div>
-                <span className="text-sm font-medium text-slate-700">同步状态</span>
+                <CheckCircle2 className="size-4 text-muted-foreground" />
+                <span className="text-sm font-medium text-foreground">同步状态</span>
               </div>
-              <div className={`flex items-center gap-1.5 rounded-md border px-2.5 py-1 ${syncStatus.badgeClass}`}>
-                <span className={`size-2 rounded-full ${syncStatus.dotClass}`} />
-                <span className="text-xs font-semibold">{syncStatus.label}</span>
-              </div>
+              <Badge className="gap-1.5" variant={syncStatus.variant}>
+                <span className={cn('size-1.5 rounded-full', syncStatus.dotClass)} />
+                <span>{syncStatus.label}</span>
+              </Badge>
             </div>
 
-            <dl className="grid grid-cols-3 gap-3 text-center">
+            <dl className="grid grid-cols-3 gap-2.5 text-center">
               <Stat label="页数" value={tabCount.toString()} />
               <Stat label="行数" value={lines.toString()} />
               <Stat label="字数" value={tab.content.length.toString()} />
             </dl>
 
-            <div className="rounded-xl border border-slate-200/75 bg-slate-900/[0.025] px-3 py-2 text-xs text-slate-600">
+            <div className="rounded-lg border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
               估算词数：{words}
             </div>
 
-            <div className="border-t border-slate-200/75 pt-4">
-              <div className="mb-2 text-[10px] font-semibold uppercase tracking-widest text-slate-500">最后同步</div>
+            <Separator />
+
+            <div>
+              <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                最后同步
+              </div>
               <div className="flex items-center justify-between gap-3">
-                <span className="min-w-0 truncate text-sm font-medium tabular-nums text-slate-700">{formatDateTime(tab.updatedAt)}</span>
-                <History size={16} className="shrink-0 text-slate-500" />
+                <span className="min-w-0 truncate text-sm font-medium tabular-nums text-foreground">
+                  {formatDateTime(tab.updatedAt)}
+                </span>
+                <History className="size-4 shrink-0 text-muted-foreground" />
               </div>
             </div>
-          </div>
-        </GlassCard>
+          </CardContent>
+        </Card>
 
-        <GlassCard
-          aria-label="快捷操作"
-          blur={GLASS_CARD_DEFAULTS.blur}
-          className="rounded-2xl p-4 sm:rounded-3xl sm:p-5"
-          optics={GLASS_CARD_OPTICS}
-          tint={GLASS_CARD_DEFAULTS.tint}
-        >
-          <h2 className="mb-3 font-heading text-lg font-bold text-slate-900">快捷操作</h2>
-          <div className="grid gap-2">
-            <GlassButton
-              className={`w-full text-white ${copiedText ? 'bg-emerald-600' : 'bg-primary'}`}
-              icon={copiedText ? <Check /> : <ClipboardCopy />}
-              iconPosition="start"
-              material="tinted"
+        <Card aria-label="快捷操作" className="shadow-xs">
+          <CardHeader className="pb-0">
+            <CardTitle className="text-base font-bold">快捷操作</CardTitle>
+          </CardHeader>
+          <CardContent className="grid gap-2">
+            <Button
+              className={cn(
+                'w-full',
+                copiedText && 'bg-emerald-600 text-white hover:bg-emerald-600/90',
+              )}
               onClick={onCopyText}
-              pull={false}
-              size="md"
+              type="button"
             >
+              {copiedText ? <Check data-icon="inline-start" /> : <ClipboardCopy data-icon="inline-start" />}
               {copiedText ? '已复制内容' : '复制内容'}
-            </GlassButton>
+            </Button>
+
             <div className="grid grid-cols-2 gap-2">
-              <GlassButton
-                className="w-full bg-white text-slate-700"
-                icon={<Download />}
-                iconPosition="start"
-                material="tinted"
-                onClick={onDownload}
-                pull={false}
-                size="md"
-              >
+              <Button className="w-full" onClick={onDownload} type="button" variant="outline">
+                <Download data-icon="inline-start" />
                 下载
-              </GlassButton>
-              <GlassButton
-                className="w-full bg-white text-primary"
+              </Button>
+              <Button
+                className="w-full"
                 disabled={!canSave}
-                icon={<Save />}
-                iconPosition="start"
-                material="tinted"
                 onClick={onSave}
-                pull={false}
-                size="md"
                 title="保存 (Ctrl+S)"
+                type="button"
+                variant="outline"
               >
+                <Save data-icon="inline-start" />
                 保存
-              </GlassButton>
+              </Button>
             </div>
+
             {canDestroy ? (
-              <GlassButton
-                className="w-full bg-red-600 text-white"
-                icon={<Trash2 />}
-                iconPosition="start"
-                material="tinted"
-                onClick={onDestroy}
-                pull={false}
-                size="md"
-              >
+              <Button className="w-full" onClick={onDestroy} type="button" variant="destructive">
+                <Trash2 data-icon="inline-start" />
                 销毁云端剪切板
-              </GlassButton>
+              </Button>
             ) : null}
-          </div>
-        </GlassCard>
+          </CardContent>
+        </Card>
 
-        <GlassCard
-          aria-label="分享"
-          blur={GLASS_CARD_DEFAULTS.blur}
-          className="rounded-2xl p-4 sm:rounded-3xl sm:p-5"
-          optics={GLASS_CARD_OPTICS}
-          tint={GLASS_CARD_DEFAULTS.tint}
-        >
-          <h2 className="mb-3 font-heading text-lg font-bold text-slate-900">分享</h2>
-          <div className="grid gap-2 text-xs text-slate-600">
-            <label htmlFor="sidebar-share-url">当前完整链接</label>
-            <div className="flex items-center gap-2">
-              <GlassInput
-                aria-label="当前完整链接"
-                className="w-full min-w-0 flex-1 bg-white text-slate-700"
-                clearable={false}
-                id="sidebar-share-url"
-                inputClassName="font-mono text-xs text-slate-600"
-                material="tinted"
-                optics={GLASS_INPUT_OPTICS}
-                readOnly
-                size="md"
-                value={tab.shareUrl}
-              />
-              <GlassButton
-                aria-label="复制链接"
-                className="w-10 !px-0 shrink-0 bg-white text-slate-700"
-                icon={copiedLink ? <Check className="text-emerald-600" /> : <Link2 />}
-                material="tinted"
-                onClick={onCopyLink}
-                pull={false}
-                size="md"
-                title="复制链接"
-              />
+        <Card aria-label="分享" className="shadow-xs">
+          <CardHeader className="pb-0">
+            <CardTitle className="text-base font-bold">分享</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="grid gap-2">
+              <Label className="text-xs text-muted-foreground" htmlFor="sidebar-share-url">
+                当前完整链接
+              </Label>
+              <div className="flex items-center gap-2">
+                <Input
+                  aria-label="当前完整链接"
+                  className="min-w-0 flex-1 bg-muted/40 font-mono text-xs text-muted-foreground"
+                  id="sidebar-share-url"
+                  readOnly
+                  value={tab.shareUrl}
+                />
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      aria-label="复制链接"
+                      className="shrink-0"
+                      onClick={onCopyLink}
+                      size="icon"
+                      type="button"
+                      variant="outline"
+                    >
+                      {copiedLink ? <Check className="text-emerald-600" /> : <Link2 />}
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>复制链接</TooltipContent>
+                </Tooltip>
+              </div>
             </div>
-          </div>
 
-          <div className="mt-4 grid aspect-square place-items-center rounded-xl border border-dashed border-slate-300/80 bg-slate-900/[0.02] p-4 text-center text-slate-600">
+            <div className="grid aspect-square place-items-center rounded-lg border border-dashed bg-muted/30 p-4 text-center text-sm text-muted-foreground">
+              {tab.shareUrl ? (
+                <div className="rounded-lg border bg-white p-3 shadow-xs">
+                  <QRCodeSVG bgColor="#ffffff" fgColor="#0f172a" level="M" size={176} value={tab.shareUrl} />
+                </div>
+              ) : (
+                <div>
+                  <QrCode className="mx-auto mb-2 size-8" />
+                  保存后生成二维码
+                </div>
+              )}
+            </div>
+
             {tab.shareUrl ? (
-              <div className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm">
-                <QRCodeSVG bgColor="#ffffff" fgColor="#0f172a" level="M" size={176} value={tab.shareUrl} />
-              </div>
-            ) : (
-              <div>
-                <QrCode className="mx-auto mb-2" size={34} />
-                保存后生成二维码
-              </div>
-            )}
-          </div>
-
-          {tab.shareUrl ? (
-            <GlassButton
-              asChild
-              className="mt-3 w-full bg-white text-primary"
-              icon={<ExternalLink />}
-              iconPosition="start"
-              material="tinted"
-              pull={false}
-              size="sm"
-            >
-              <a href={tab.shareUrl} rel="noreferrer" target="_blank">
-                新窗口打开
-              </a>
-            </GlassButton>
-          ) : null}
-        </GlassCard>
+              <Button asChild className="w-full" size="sm" variant="outline">
+                <a href={tab.shareUrl} rel="noreferrer" target="_blank">
+                  <ExternalLink data-icon="inline-start" />
+                  新窗口打开
+                </a>
+              </Button>
+            ) : null}
+          </CardContent>
+        </Card>
       </div>
     </aside>
   );
@@ -331,24 +328,37 @@ export function DurationPicker({
   onChange: (value: TtlPreset) => void;
 }) {
   return (
-    <GlassSelect
-      className="w-full"
-      disabled={disabled}
-      label={<span className="text-xs font-semibold uppercase tracking-wider text-slate-600">保存时长</span>}
-      onValueChange={(nextValue) => {
-        if (nextValue) onChange(nextValue as TtlPreset);
-      }}
-      options={ttlOptions.map((option) => ({ value: option.value, label: option.label }))}
-      value={value}
-    />
+    <div className="grid gap-2">
+      <Label className="text-xs font-semibold text-muted-foreground" htmlFor="sidebar-ttl-select">
+        保存时长
+      </Label>
+      <Select
+        disabled={disabled}
+        onValueChange={(nextValue) => {
+          if (nextValue) onChange(nextValue as TtlPreset);
+        }}
+        value={value}
+      >
+        <SelectTrigger className="w-full" id="sidebar-ttl-select">
+          <SelectValue placeholder="选择保存时长" />
+        </SelectTrigger>
+        <SelectContent>
+          {ttlOptions.map((option) => (
+            <SelectItem key={option.value} value={option.value}>
+              {option.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
   );
 }
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-xl border border-slate-200/75 bg-slate-900/[0.025] px-2 py-3">
-      <dt className="text-[10px] font-semibold uppercase tracking-widest text-slate-600">{label}</dt>
-      <dd className="mt-1 text-2xl font-bold tabular-nums text-slate-900">{value}</dd>
+    <div className="rounded-lg border bg-muted/30 px-2 py-3">
+      <dt className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{label}</dt>
+      <dd className="mt-1 text-xl font-bold tabular-nums text-foreground">{value}</dd>
     </div>
   );
 }
