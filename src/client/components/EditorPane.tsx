@@ -1,18 +1,21 @@
 import { FileText } from 'lucide-react';
 import { Card } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { countWords } from '../utils/time';
 
 type EditorPaneProps = {
   content: string;
   readonly: boolean;
+  loading?: boolean;
   placeholder?: string;
   onContentChange: (value: string) => void;
 };
 
-export function EditorPane({ content, readonly, placeholder, onContentChange }: EditorPaneProps) {
+export function EditorPane({ content, readonly, loading = false, placeholder, onContentChange }: EditorPaneProps) {
   const lines = content ? content.split(/\r\n|\r|\n/).length : 0;
   const words = countWords(content);
+  const showSkeleton = loading && !content;
 
   return (
     <Card className="min-h-[calc(100svh-12rem)] gap-0 py-0 shadow-xs sm:min-h-[62vh] lg:min-h-[calc(100svh-9rem)]">
@@ -27,22 +30,45 @@ export function EditorPane({ content, readonly, placeholder, onContentChange }: 
         </div>
 
         <div className="grid min-h-0">
-          <Textarea
-            className="field-sizing-fixed min-h-[calc(100svh-16rem)] resize-none rounded-none border-0 bg-transparent p-4 font-mono text-base leading-7 shadow-none focus-visible:ring-0 sm:min-h-[56vh] sm:p-5 md:p-8 lg:min-h-[calc(100svh-13rem)]"
-            disabled={readonly}
-            id="netcut-editor"
-            onChange={(event) => onContentChange(event.target.value)}
-            placeholder={placeholder ?? (readonly ? '当前内容不可编辑' : '在此输入或粘贴内容...')}
-            spellCheck={false}
-            value={content}
-          />
+          {showSkeleton ? (
+            <div
+              aria-busy="true"
+              aria-label="正在加载内容"
+              className="min-h-[calc(100svh-16rem)] space-y-3.5 p-4 sm:min-h-[56vh] sm:p-5 md:p-8 lg:min-h-[calc(100svh-13rem)]"
+            >
+              <Skeleton className="h-5 w-2/5" />
+              <Skeleton className="h-4 w-11/12" />
+              <Skeleton className="h-4 w-4/5" />
+              <Skeleton className="h-4 w-5/6" />
+              <Skeleton className="h-4 w-3/5" />
+            </div>
+          ) : (
+            <Textarea
+              className="field-sizing-fixed min-h-[calc(100svh-16rem)] resize-none rounded-none border-0 bg-transparent p-4 font-mono text-base leading-7 shadow-none focus-visible:ring-0 animate-in fade-in-0 duration-200 motion-reduce:animate-none sm:min-h-[56vh] sm:p-5 md:p-8 lg:min-h-[calc(100svh-13rem)]"
+              disabled={readonly}
+              id="netcut-editor"
+              onChange={(event) => onContentChange(event.target.value)}
+              placeholder={placeholder ?? (readonly ? '当前内容不可编辑' : '在此输入或粘贴内容...')}
+              spellCheck={false}
+              value={content}
+            />
+          )}
         </div>
 
         <footer className="flex flex-wrap items-center justify-between gap-3 border-t bg-muted/30 px-4 py-3 text-sm text-muted-foreground md:px-6">
-          <span>{lines} 行</span>
-          <span>
-            {words} 词 / {content.length} 字符
-          </span>
+          {showSkeleton ? (
+            <>
+              <Skeleton className="h-4 w-12" />
+              <Skeleton className="h-4 w-28" />
+            </>
+          ) : (
+            <>
+              <span>{lines} 行</span>
+              <span>
+                {words} 词 / {content.length} 字符
+              </span>
+            </>
+          )}
         </footer>
       </section>
     </Card>

@@ -23,6 +23,7 @@ import { PasswordDialog } from '../components/PasswordDialog';
 import { Sidebar } from '../components/Sidebar';
 import { ttlOptions, useNoteStore, type SavedWorkspace, type TtlPreset } from '../store/noteStore';
 import { decryptWithKey, decryptWorkspaceText, deriveUnlockMaterials, encryptWorkspaceText } from '../utils/crypto';
+import { navigateWithTransition } from '../utils/navigation';
 import { formatRemaining } from '../utils/time';
 
 type SaveOptions = {
@@ -680,8 +681,7 @@ export function WorkspaceView() {
       abortControllerRef.current?.abort();
       toast.dismiss(LOAD_TOAST_ID);
       toast.success('云端剪切板已彻底销毁', { id: SAVE_TOAST_ID });
-      reset();
-      navigate('/');
+      navigateWithTransition(navigate, '/', undefined, () => reset());
     } catch (error) {
       const message =
         error instanceof ApiError && error.status === 403
@@ -704,8 +704,7 @@ export function WorkspaceView() {
     abortControllerRef.current?.abort();
     toast.dismiss(LOAD_TOAST_ID);
     toast.dismiss(SAVE_TOAST_ID);
-    reset();
-    navigate('/');
+    navigateWithTransition(navigate, '/', undefined, () => reset());
   }
 
   const editorPlaceholder =
@@ -722,27 +721,29 @@ export function WorkspaceView() {
   return (
     <div className="min-h-screen bg-muted/30 text-foreground">
       <div className="mx-auto flex min-h-[100svh] w-full max-w-7xl flex-col gap-4 px-3 py-3 sm:gap-6 sm:px-6 sm:py-4 lg:px-8 lg:pb-8">
-        <Header
-          activeId={active.localId}
-          canEdit={canEdit}
-          canSave={canSave}
-          onAdd={addWorkspaceTab}
-          onBack={() => backHome()}
-          onClear={() => updateContent('')}
-          onClose={closeTab}
-          onMore={() => setMobileSheetOpen(true)}
-          onPassword={() => {
-            if (!canEdit) return;
-            setMobileSheetOpen(false);
-            openPasswordDialog('manage');
-          }}
-          onRefresh={() => handleRefresh()}
-          onSave={() => void saveWorkspace()}
-          onSelect={setActive}
-          refreshing={loadState.status === 'loading'}
-          saveSignal={saveSignal}
-          tabs={workspaceTabs}
-        />
+        <div className="sticky top-2 z-30 sm:top-4 animate-in fade-in-0 duration-200 motion-reduce:animate-none">
+          <Header
+            activeId={active.localId}
+            canEdit={canEdit}
+            canSave={canSave}
+            onAdd={addWorkspaceTab}
+            onBack={() => backHome()}
+            onClear={() => updateContent('')}
+            onClose={closeTab}
+            onMore={() => setMobileSheetOpen(true)}
+            onPassword={() => {
+              if (!canEdit) return;
+              setMobileSheetOpen(false);
+              openPasswordDialog('manage');
+            }}
+            onRefresh={() => handleRefresh()}
+            onSave={() => void saveWorkspace()}
+            onSelect={setActive}
+            refreshing={loadState.status === 'loading'}
+            saveSignal={saveSignal}
+            tabs={workspaceTabs}
+          />
+        </div>
 
         {loadState.status === 'error' ? (
           <Alert variant="destructive">
@@ -790,29 +791,34 @@ export function WorkspaceView() {
         ) : null}
 
         <main className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_21rem] lg:gap-6">
-          <EditorPane
-            content={activeTab.content}
-            onContentChange={updateContent}
-            placeholder={editorPlaceholder}
-            readonly={!canEdit}
-          />
-          <Sidebar
-            canDestroy={canEdit && activeTab.version > 0}
-            canEdit={canEdit}
-            canSave={canSave}
-            copiedLink={copiedLink}
-            copiedText={copiedText}
-            countdown={countdown}
-            onCopyLink={copyLink}
-            onCopyText={copyText}
-            onDestroy={() => setDestroyConfirmOpen(true)}
-            onDownload={download}
-            onSave={() => saveWorkspace()}
-            onTitleChange={updateTitle}
-            onTtlChange={updateTtl}
-            tab={activeTab}
-            tabCount={workspaceTabs.length}
-          />
+          <div className="min-w-0 animate-in fade-in-0 slide-in-from-bottom-2 duration-300 fill-mode-both motion-reduce:animate-none">
+            <EditorPane
+              content={activeTab.content}
+              loading={loadState.status === 'loading'}
+              onContentChange={updateContent}
+              placeholder={editorPlaceholder}
+              readonly={!canEdit}
+            />
+          </div>
+          <div className="hidden lg:block animate-in fade-in-0 slide-in-from-bottom-2 delay-75 duration-300 fill-mode-both motion-reduce:animate-none">
+            <Sidebar
+              canDestroy={canEdit && activeTab.version > 0}
+              canEdit={canEdit}
+              canSave={canSave}
+              copiedLink={copiedLink}
+              copiedText={copiedText}
+              countdown={countdown}
+              onCopyLink={copyLink}
+              onCopyText={copyText}
+              onDestroy={() => setDestroyConfirmOpen(true)}
+              onDownload={download}
+              onSave={() => saveWorkspace()}
+              onTitleChange={updateTitle}
+              onTtlChange={updateTtl}
+              tab={activeTab}
+              tabCount={workspaceTabs.length}
+            />
+          </div>
         </main>
       </div>
 

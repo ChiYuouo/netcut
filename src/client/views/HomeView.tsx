@@ -6,7 +6,9 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group';
 import { Label } from '@/components/ui/label';
+import { useNoteStore } from '../store/noteStore';
 import { createNoteId } from '../utils/crypto';
+import { navigateWithTransition } from '../utils/navigation';
 
 const NOTE_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -26,17 +28,14 @@ export function HomeView() {
   function submit(event: FormEvent) {
     event.preventDefault();
     const trimmed = name.trim();
-    if (!trimmed) {
-      navigate(`/${createNoteId()}`);
-      return;
-    }
-
-    if (!NOTE_ID_PATTERN.test(trimmed)) {
+    if (trimmed && !NOTE_ID_PATTERN.test(trimmed)) {
       setError('名称仅支持 1-64 位英文字母、数字、下划线 (_) 和短横线 (-)');
       return;
     }
 
-    navigate(`/${trimmed}`);
+    const targetId = trimmed || createNoteId();
+    useNoteStore.getState().ensureWorkspace(targetId);
+    navigateWithTransition(navigate, `/${targetId}`);
   }
 
   return (
@@ -49,7 +48,7 @@ export function HomeView() {
       </header>
 
       <section className="flex flex-1 items-center justify-center py-10">
-        <Card className="w-full max-w-md shadow-sm">
+        <Card className="w-full max-w-md shadow-sm animate-in fade-in-0 slide-in-from-bottom-2 duration-300 motion-reduce:animate-none">
           <CardHeader className="text-center">
             <CardTitle className="font-heading text-2xl font-bold tracking-normal">进入剪切板</CardTitle>
             <CardDescription>输入唯一名称，跨设备保存和同步文本。</CardDescription>
