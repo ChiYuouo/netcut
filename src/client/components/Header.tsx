@@ -102,9 +102,13 @@ export function Header({
             <TooltipContent>返回首页</TooltipContent>
           </Tooltip>
 
-          <div className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary font-heading text-base font-bold text-primary-foreground shadow-xs">
-            N
-          </div>
+          <img
+            alt="NetCut"
+            className="size-9 shrink-0 rounded-lg object-contain shadow-xs"
+            height={36}
+            src="/logo.png"
+            width={36}
+          />
           <div className="min-w-0">
             <div className="font-heading text-base font-bold tracking-normal text-foreground">NetCut</div>
             <div className="truncate text-xs text-muted-foreground">当前名称：{active?.noteId}</div>

@@ -1,5 +1,5 @@
 import { FormEvent, useState } from 'react';
-import { ArrowRight, Cloud, Info, Key, ShieldCheck, X, Zap } from 'lucide-react';
+import { ArrowRight, Info, Key, ShieldCheck, X, Zap } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -42,7 +42,13 @@ export function HomeView() {
     <main className="flex min-h-screen flex-col bg-muted/30 px-5 py-6">
       <header className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between">
         <div className="flex items-center gap-2.5">
-          <Cloud className="size-6 fill-primary text-primary" />
+          <img
+            alt="NetCut"
+            className="size-8 shrink-0 rounded-lg object-contain shadow-xs"
+            height={32}
+            src="/logo.png"
+            width={32}
+          />
           <span className="font-heading text-2xl font-bold tracking-normal text-foreground">云端剪切板</span>
         </div>
       </header>
