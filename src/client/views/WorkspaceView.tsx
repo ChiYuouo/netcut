@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, Flame, GitMerge, RotateCw } from 'lucide-react';
+import { AlertTriangle, Flame, GitMerge, History, RotateCw } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -29,6 +29,14 @@ import {
   deriveUnlockMaterials,
   encryptWorkspaceText,
 } from '../utils/crypto';
+import {
+  formatDraftTime,
+  isDraftDifferentFromWorkspace,
+  readDraft,
+  removeDraft,
+  writeDraft,
+  type WorkspaceDraft,
+} from '../utils/draft';
 import { navigateWithTransition } from '../utils/navigation';
 import { formatRemaining } from '../utils/time';
 
@@ -81,6 +89,7 @@ export function WorkspaceView() {
   const active = workspaceTabs.find((tab) => tab.localId === activeId) || workspaceTabs[0];
   const [loadStates, setLoadStates] = useState<Record<string, WorkspaceLoadState>>({});
   const [conflictState, setConflictState] = useState<ConflictState | null>(null);
+  const [pendingDraft, setPendingDraft] = useState<WorkspaceDraft | null>(null);
   const [passwordDialog, setPasswordDialog] = useState<PasswordDialogState>({ open: false, mode: 'manage' });
   const [passwordError, setPasswordError] = useState('');
   const [dialogSubmitting, setDialogSubmitting] = useState(false);
@@ -120,6 +129,33 @@ export function WorkspaceView() {
     };
   }, []);
 
+  const canDraftPersist =
+    Boolean(active) &&
+    isWorkspaceReady &&
+    !active?.passwordProtected &&
+    !active?.burnAfterRead &&
+    active?.ttl !== 'burn';
+
+  function persistCurrentDraft() {
+    if (!canDraftPersist) return;
+    const storeState = useNoteStore.getState();
+    const currentTabs = storeState.tabs.filter((tab) => tab.noteId === noteId);
+    const currentActive = currentTabs.find((tab) => tab.localId === storeState.activeId) || currentTabs[0];
+    if (!currentActive || currentActive.passwordProtected || currentActive.burnAfterRead || currentActive.ttl === 'burn') {
+      return;
+    }
+    writeDraft(noteId, {
+      baseVersion: currentActive.version,
+      ttl: currentActive.ttl,
+      activePageId: currentActive.pageId,
+      tabs: currentTabs.map((tab) => ({
+        pageId: tab.pageId,
+        title: tab.title,
+        content: tab.content,
+      })),
+    });
+  }
+
   useEffect(() => {
     if (!noteId || !NOTE_ID_PATTERN.test(noteId)) {
       navigate('/', { replace: true });
@@ -127,6 +163,7 @@ export function WorkspaceView() {
     }
 
     setConflictState(null);
+    setPendingDraft(null);
     setLeaveConfirmOpen(false);
     setRefreshConfirmOpen(false);
     setDestroyConfirmOpen(false);
@@ -154,13 +191,33 @@ export function WorkspaceView() {
     if (!hasUnsavedChanges) return;
 
     function handleBeforeUnload(event: BeforeUnloadEvent) {
+      persistCurrentDraft();
       event.preventDefault();
       event.returnValue = '';
     }
 
     window.addEventListener('beforeunload', handleBeforeUnload);
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
-  }, [hasUnsavedChanges]);
+  }, [hasUnsavedChanges, canDraftPersist, noteId]);
+
+  useEffect(() => {
+    if (!hasUnsavedChanges || !canDraftPersist) return;
+
+    const timer = window.setTimeout(() => {
+      persistCurrentDraft();
+      setPendingDraft(null);
+    }, 500);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    hasUnsavedChanges,
+    canDraftPersist,
+    noteId,
+    active?.localId,
+    active?.ttl,
+    active?.version,
+    workspaceTabs,
+  ]);
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
@@ -210,6 +267,7 @@ export function WorkspaceView() {
 
     setNoteLoadState(targetNoteId, { status: 'loading' });
     setConflictState(null);
+    setPendingDraft(null);
     setPasswordError('');
     const loadingTimer = window.setTimeout(() => {
       if (!isStale()) {
@@ -224,6 +282,8 @@ export function WorkspaceView() {
       if (isStale()) return;
 
       if (note.locked) {
+        removeDraft(targetNoteId);
+        setPendingDraft(null);
         if (note.password_protected) {
           lockedMeta = note;
           if (!password) {
@@ -286,13 +346,14 @@ export function WorkspaceView() {
       if (isStale()) return;
 
       const payload = parseWorkspacePayload(decrypted, targetNoteId);
+      const nextTtl = payload.ttl || inferTtlFromDates(note.expires_at, note.updated_at);
       replaceWorkspace(targetNoteId, payload, {
         password: undefined,
         passwordProtected: false,
         authToken: undefined,
         salt: note.salt,
         version: note.version,
-        ttl: payload.ttl || inferTtlFromDates(note.expires_at, note.updated_at),
+        ttl: nextTtl,
         permission: note.permission,
         burnAfterRead: note.burn_after_read,
         createdAt: note.created_at,
@@ -300,6 +361,16 @@ export function WorkspaceView() {
         expiresAt: note.expires_at,
         isOwner: true,
       });
+      if (!note.burn_after_read && nextTtl !== 'burn') {
+        const draft = readDraft(targetNoteId);
+        if (draft && isDraftDifferentFromWorkspace(draft, { ttl: nextTtl, tabs: payload.tabs })) {
+          setPendingDraft(draft);
+        } else if (draft) {
+          removeDraft(targetNoteId);
+        }
+      } else {
+        removeDraft(targetNoteId);
+      }
       setNoteLoadState(targetNoteId, { status: 'ready' });
       closePasswordDialog();
       toast.success('已读取保存内容', { id: LOAD_TOAST_ID });
@@ -316,6 +387,14 @@ export function WorkspaceView() {
           password: undefined,
           passwordProtected: false,
         });
+        const currentTabs = useNoteStore.getState().tabs.filter((tab) => tab.noteId === targetNoteId);
+        const currentTtl = currentTabs[0]?.ttl || '1d';
+        const draft = readDraft(targetNoteId);
+        if (draft && isDraftDifferentFromWorkspace(draft, { ttl: currentTtl, tabs: currentTabs })) {
+          setPendingDraft(draft);
+        } else if (draft) {
+          removeDraft(targetNoteId);
+        }
         setNoteLoadState(targetNoteId, { status: 'ready' });
         toast.success('已新建云端剪切板', { id: LOAD_TOAST_ID, description: targetNoteId });
         return;
@@ -533,6 +612,8 @@ export function WorkspaceView() {
         currentActive.authToken,
       );
 
+      removeDraft(currentActive.noteId);
+      setPendingDraft(null);
       setConflictState(null);
       updateWorkspace(currentActive.noteId, {
         password: nextPassword,
@@ -678,6 +759,10 @@ export function WorkspaceView() {
     if (!canEdit) return;
     if (ttl === activeTab.ttl) return;
     const option = ttlOptions.find((item) => item.value === ttl);
+    if (option?.burn) {
+      removeDraft(activeTab.noteId);
+      setPendingDraft(null);
+    }
     const hasPersistedOrContent = activeTab.version > 0 || workspaceTabs.some((tab) => tab.content.length > 0);
     updateWorkspace(activeTab.noteId, {
       ttl,
@@ -687,6 +772,42 @@ export function WorkspaceView() {
     if (option) {
       toast.info(`已切换为「${option.label}」，保存后生效`);
     }
+  }
+
+  function restoreDraft() {
+    if (!pendingDraft || !canEdit || activeTab.passwordProtected) return;
+    replaceWorkspace(
+      noteId,
+      {
+        v: 1,
+        ttl: pendingDraft.ttl,
+        activePageId: pendingDraft.activePageId,
+        tabs: pendingDraft.tabs,
+      },
+      {
+        password: undefined,
+        passwordProtected: false,
+        authToken: undefined,
+        salt: activeTab.salt,
+        version: activeTab.version,
+        ttl: pendingDraft.ttl,
+        permission: activeTab.permission,
+        burnAfterRead: false,
+        createdAt: activeTab.createdAt,
+        updatedAt: activeTab.updatedAt,
+        expiresAt: activeTab.expiresAt,
+        isOwner: true,
+      },
+    );
+    updateWorkspace(noteId, { saveState: 'dirty', error: undefined });
+    setPendingDraft(null);
+    toast.success('已恢复本地草稿，记得保存至云端');
+  }
+
+  function discardDraft() {
+    removeDraft(noteId);
+    setPendingDraft(null);
+    toast.info('已丢弃本地草稿');
   }
 
   function handleRefresh(skipConfirm = false) {
@@ -707,6 +828,8 @@ export function WorkspaceView() {
     try {
       await burnNote(noteId, activeTab.authToken);
       clearDerivedKeyCache(noteId);
+      removeDraft(noteId);
+      setPendingDraft(null);
       setDestroyConfirmOpen(false);
       abortControllerRef.current?.abort();
       toast.dismiss(LOAD_TOAST_ID);
@@ -789,6 +912,29 @@ export function WorkspaceView() {
                 </Button>
                 <Button onClick={() => backHome(true)} size="sm" type="button" variant="outline">
                   返回首页
+                </Button>
+              </div>
+            </AlertDescription>
+          </Alert>
+        ) : null}
+
+        {pendingDraft && isWorkspaceReady ? (
+          <Alert className="border-sky-300 bg-sky-50/70 text-sky-950">
+            <History className="text-sky-600" />
+            <AlertTitle>发现未保存的本地草稿</AlertTitle>
+            <AlertDescription className="flex flex-wrap items-center justify-between gap-3 text-sky-900">
+              <span>
+                本地暂存于 {formatDraftTime(pendingDraft.savedAt)}，共 {pendingDraft.tabs.length} 个标签。
+                {activeTab.version > pendingDraft.baseVersion
+                  ? `（云端已更新至 v${activeTab.version}，恢复后保存时可处理冲突）`
+                  : ''}
+              </span>
+              <div className="flex items-center gap-2">
+                <Button onClick={discardDraft} size="sm" type="button" variant="outline">
+                  丢弃草稿
+                </Button>
+                <Button onClick={restoreDraft} size="sm" type="button">
+                  恢复草稿
                 </Button>
               </div>
             </AlertDescription>
@@ -895,7 +1041,14 @@ export function WorkspaceView() {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>继续编辑</AlertDialogCancel>
-            <AlertDialogAction onClick={() => backHome(true)} variant="destructive">
+            <AlertDialogAction
+              onClick={() => {
+                removeDraft(noteId);
+                setPendingDraft(null);
+                backHome(true);
+              }}
+              variant="destructive"
+            >
               放弃并返回首页
             </AlertDialogAction>
           </AlertDialogFooter>
@@ -915,7 +1068,14 @@ export function WorkspaceView() {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction onClick={() => handleRefresh(true)} variant="destructive">
+            <AlertDialogAction
+              onClick={() => {
+                removeDraft(noteId);
+                setPendingDraft(null);
+                handleRefresh(true);
+              }}
+              variant="destructive"
+            >
               放弃并刷新
             </AlertDialogAction>
           </AlertDialogFooter>
