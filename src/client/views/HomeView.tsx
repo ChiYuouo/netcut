@@ -1,21 +1,43 @@
 import { FormEvent, useState } from 'react';
-import { ArrowRight, Info, Key, ShieldCheck, X, Zap } from 'lucide-react';
+import { ArrowRight, History, Info, Key, LockKeyhole, ShieldCheck, X, Zap } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@/components/ui/input-group';
 import { Label } from '@/components/ui/label';
+import { Separator } from '@/components/ui/separator';
 import { useNoteStore } from '../store/noteStore';
 import { createNoteId } from '../utils/crypto';
 import { navigateWithTransition } from '../utils/navigation';
+import {
+  clearRecentWorkspaces,
+  readRecentWorkspaces,
+  removeRecentWorkspace,
+  type RecentWorkspace,
+} from '../utils/recent';
 
 const NOTE_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 
 export function HomeView() {
   const [name, setName] = useState('');
   const [error, setError] = useState('');
+  const [recent, setRecent] = useState<RecentWorkspace[]>(() => readRecentWorkspaces());
   const navigate = useNavigate();
+
+  function openWorkspace(targetId: string) {
+    useNoteStore.getState().ensureWorkspace(targetId);
+    navigateWithTransition(navigate, `/${targetId}`);
+  }
+
+  function handleRemoveRecent(noteId: string) {
+    setRecent(removeRecentWorkspace(noteId));
+  }
+
+  function handleClearRecent() {
+    clearRecentWorkspaces();
+    setRecent([]);
+  }
 
   function handleNameChange(value: string) {
     setName(value);
@@ -34,8 +56,7 @@ export function HomeView() {
     }
 
     const targetId = trimmed || createNoteId();
-    useNoteStore.getState().ensureWorkspace(targetId);
-    navigateWithTransition(navigate, `/${targetId}`);
+    openWorkspace(targetId);
   }
 
   return (
@@ -119,6 +140,53 @@ export function HomeView() {
                 </Badge>
               </div>
             </form>
+
+            {recent.length > 0 ? (
+              <div className="mt-6 space-y-3">
+                <Separator />
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                    <History className="size-3.5" />
+                    最近访问
+                  </span>
+                  <button
+                    className="text-xs text-muted-foreground transition-colors hover:text-foreground"
+                    onClick={handleClearRecent}
+                    type="button"
+                  >
+                    清空
+                  </button>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {recent.map((item) => (
+                    <div
+                      className="group inline-flex max-w-full items-center rounded-md border bg-muted/40 transition-colors hover:bg-accent"
+                      key={item.noteId}
+                    >
+                      <button
+                        className="inline-flex min-w-0 items-center gap-1.5 py-1 pl-2.5 pr-1 text-left font-mono text-xs text-foreground"
+                        onClick={() => openWorkspace(item.noteId)}
+                        title={`打开 ${item.noteId}`}
+                        type="button"
+                      >
+                        {item.passwordProtected ? (
+                          <LockKeyhole className="size-3 shrink-0 text-emerald-600" />
+                        ) : null}
+                        <span className="max-w-36 truncate">{item.noteId}</span>
+                      </button>
+                      <button
+                        aria-label={`移除最近访问 ${item.noteId}`}
+                        className="inline-flex size-6 shrink-0 items-center justify-center rounded-r-md text-muted-foreground transition-colors hover:text-destructive"
+                        onClick={() => handleRemoveRecent(item.noteId)}
+                        type="button"
+                      >
+                        <X className="size-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : null}
           </CardContent>
         </Card>
       </section>

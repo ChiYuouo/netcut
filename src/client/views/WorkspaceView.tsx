@@ -22,6 +22,7 @@ import { MobileActionSheet } from '../components/MobileActionSheet';
 import { PasswordDialog } from '../components/PasswordDialog';
 import { Sidebar } from '../components/Sidebar';
 import { ttlOptions, useNoteStore, type SavedWorkspace, type TtlPreset } from '../store/noteStore';
+import { estimateWorkspaceCapacity } from '../utils/capacity';
 import {
   clearDerivedKeyCache,
   decryptWithKey,
@@ -38,6 +39,7 @@ import {
   type WorkspaceDraft,
 } from '../utils/draft';
 import { navigateWithTransition } from '../utils/navigation';
+import { recordRecentWorkspace, removeRecentWorkspace } from '../utils/recent';
 import { formatRemaining } from '../utils/time';
 
 type SaveOptions = {
@@ -65,8 +67,6 @@ type PasswordDialogState = {
 };
 
 const NOTE_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
-const MAX_CIPHERTEXT_LENGTH = 512 * 1024;
-const payloadEncoder = new TextEncoder();
 const LOAD_TOAST_ID = 'workspace-load';
 const SAVE_TOAST_ID = 'workspace-save';
 
@@ -119,6 +119,20 @@ export function WorkspaceView() {
   const canEdit = Boolean(active) && isWorkspaceReady;
   const canSave = canEdit && active?.saveState !== 'saving';
   const hasUnsavedChanges = isWorkspaceReady && workspaceTabs.some((tab) => tab.saveState === 'dirty');
+  const workspaceCapacity = useMemo(() => {
+    if (!active) return undefined;
+    return estimateWorkspaceCapacity({
+      v: 1,
+      activePageId: active.pageId,
+      passwordProtected: active.passwordProtected,
+      ttl: active.ttl,
+      tabs: workspaceTabs.map((tab) => ({
+        pageId: tab.pageId,
+        title: tab.title,
+        content: tab.content,
+      })),
+    });
+  }, [active?.pageId, active?.passwordProtected, active?.ttl, workspaceTabs]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setTick((value) => value + 1), 30_000);
@@ -322,6 +336,11 @@ export function WorkspaceView() {
             expiresAt: unlocked.expires_at,
             isOwner: true,
           });
+          if (unlocked.burned) {
+            removeRecentWorkspace(targetNoteId);
+          } else {
+            recordRecentWorkspace(targetNoteId, { passwordProtected: true });
+          }
           setNoteLoadState(targetNoteId, { status: 'ready' });
           closePasswordDialog();
           toast.success(unlocked.burned ? '已读取，服务端内容已自动焚毁' : '已读取最新保存内容', { id: LOAD_TOAST_ID });
@@ -362,6 +381,7 @@ export function WorkspaceView() {
         isOwner: true,
       });
       if (!note.burn_after_read && nextTtl !== 'burn') {
+        recordRecentWorkspace(targetNoteId, { passwordProtected: false });
         const draft = readDraft(targetNoteId);
         if (draft && isDraftDifferentFromWorkspace(draft, { ttl: nextTtl, tabs: payload.tabs })) {
           setPendingDraft(draft);
@@ -457,10 +477,12 @@ export function WorkspaceView() {
         expiresAt: unlocked.expires_at,
         isOwner: true,
       });
+      removeRecentWorkspace(noteId);
       setNoteLoadState(noteId, { status: 'ready' });
       toast.success('已读取，服务端内容已自动焚毁', { id: LOAD_TOAST_ID });
     } catch (error) {
       if (error instanceof ApiError && error.status === 404) {
+        removeRecentWorkspace(noteId);
         setNoteLoadState(noteId, { status: 'error', message: '该阅后即焚内容已被他人查看销毁或已过期' });
         toast.error('内容已被查看销毁或已过期', { id: LOAD_TOAST_ID });
       } else {
@@ -500,11 +522,17 @@ export function WorkspaceView() {
         expiresAt: unlocked.expires_at,
         isOwner: true,
       });
+      if (unlocked.burned) {
+        removeRecentWorkspace(noteId);
+      } else {
+        recordRecentWorkspace(noteId, { passwordProtected: true });
+      }
       setNoteLoadState(noteId, { status: 'ready' });
       closePasswordDialog();
       toast.success(unlocked.burned ? '已解锁读取，服务端内容已自动焚毁' : '已解锁并读取内容', { id: LOAD_TOAST_ID });
     } catch (error) {
       if (error instanceof ApiError && error.status === 404) {
+        removeRecentWorkspace(noteId);
         closePasswordDialog();
         setNoteLoadState(noteId, { status: 'error', message: '该剪切板已被销毁或已过期' });
         toast.error('剪切板不存在或已过期', { id: LOAD_TOAST_ID });
@@ -572,10 +600,9 @@ export function WorkspaceView() {
       })),
     };
     const serializedPayload = JSON.stringify(payload);
-    const plainBytes = payloadEncoder.encode(serializedPayload).byteLength;
-    const estimatedCipherLength = Math.ceil(((plainBytes + 16) * 4) / 3);
-    if (estimatedCipherLength > MAX_CIPHERTEXT_LENGTH) {
-      const error = '内容超过单次保存上限（约 380 KB），请精简或拆分后再保存';
+    const capacity = estimateWorkspaceCapacity(payload);
+    if (capacity.isOverLimit) {
+      const error = '内容超过单次保存上限（约 384 KB），请精简或拆分后再保存';
       setSaveSignal((prev) => ({ kind: 'error', seq: (prev?.seq ?? 0) + 1 }));
       toast.error(error);
       return { ok: false, error };
@@ -614,6 +641,11 @@ export function WorkspaceView() {
 
       removeDraft(currentActive.noteId);
       setPendingDraft(null);
+      if (ttl.burn) {
+        removeRecentWorkspace(currentActive.noteId);
+      } else {
+        recordRecentWorkspace(currentActive.noteId, { passwordProtected: nextPasswordProtected });
+      }
       setConflictState(null);
       updateWorkspace(currentActive.noteId, {
         password: nextPassword,
@@ -829,6 +861,7 @@ export function WorkspaceView() {
       await burnNote(noteId, activeTab.authToken);
       clearDerivedKeyCache(noteId);
       removeDraft(noteId);
+      removeRecentWorkspace(noteId);
       setPendingDraft(null);
       setDestroyConfirmOpen(false);
       abortControllerRef.current?.abort();
@@ -970,6 +1003,7 @@ export function WorkspaceView() {
         <main className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_21rem] lg:gap-6">
           <div className="min-w-0 animate-in fade-in-0 slide-in-from-bottom-2 duration-300 fill-mode-both motion-reduce:animate-none">
             <EditorPane
+              capacity={workspaceCapacity}
               content={activeTab.content}
               loading={loadState.status === 'loading'}
               onContentChange={updateContent}

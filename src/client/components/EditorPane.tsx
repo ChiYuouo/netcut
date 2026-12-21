@@ -2,6 +2,9 @@ import { FileText } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { cn } from '@/lib/utils';
+import { formatBytes, type WorkspaceCapacity } from '../utils/capacity';
 import { countWords } from '../utils/time';
 
 type EditorPaneProps = {
@@ -9,10 +12,18 @@ type EditorPaneProps = {
   readonly: boolean;
   loading?: boolean;
   placeholder?: string;
+  capacity?: WorkspaceCapacity;
   onContentChange: (value: string) => void;
 };
 
-export function EditorPane({ content, readonly, loading = false, placeholder, onContentChange }: EditorPaneProps) {
+export function EditorPane({
+  content,
+  readonly,
+  loading = false,
+  placeholder,
+  capacity,
+  onContentChange,
+}: EditorPaneProps) {
   const lines = content ? content.split(/\r\n|\r|\n/).length : 0;
   const words = countWords(content);
   const showSkeleton = loading && !content;
@@ -64,9 +75,50 @@ export function EditorPane({ content, readonly, loading = false, placeholder, on
           ) : (
             <>
               <span>{lines} 行</span>
-              <span>
-                {words} 词 / {content.length} 字符
-              </span>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+                {capacity ? (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <div
+                        aria-label="当前工作区容量占用"
+                        className={cn(
+                          'flex items-center gap-2 text-xs tabular-nums',
+                          capacity.level === 'danger'
+                            ? 'font-medium text-destructive'
+                            : capacity.level === 'warning'
+                              ? 'text-amber-600'
+                              : 'text-muted-foreground',
+                        )}
+                      >
+                        <div className="h-1.5 w-14 overflow-hidden rounded-full bg-muted">
+                          <div
+                            className={cn(
+                              'h-full rounded-full transition-all duration-200',
+                              capacity.level === 'danger'
+                                ? 'bg-destructive'
+                                : capacity.level === 'warning'
+                                  ? 'bg-amber-500'
+                                  : 'bg-muted-foreground/45',
+                            )}
+                            style={{ width: `${Math.min(100, Math.max(0, capacity.ratio * 100))}%` }}
+                          />
+                        </div>
+                        <span>
+                          {formatBytes(capacity.plainBytes)} / {formatBytes(capacity.maxPlainBytes)}
+                        </span>
+                      </div>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      {capacity.isOverLimit
+                        ? '已超过单次保存上限，请精简或拆分标签后再保存'
+                        : '当前名称下全部标签页加密前预估总大小'}
+                    </TooltipContent>
+                  </Tooltip>
+                ) : null}
+                <span>
+                  {words} 词 / {content.length} 字符
+                </span>
+              </div>
             </>
           )}
         </footer>
