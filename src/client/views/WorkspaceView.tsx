@@ -22,7 +22,13 @@ import { MobileActionSheet } from '../components/MobileActionSheet';
 import { PasswordDialog } from '../components/PasswordDialog';
 import { Sidebar } from '../components/Sidebar';
 import { ttlOptions, useNoteStore, type SavedWorkspace, type TtlPreset } from '../store/noteStore';
-import { decryptWithKey, decryptWorkspaceText, deriveUnlockMaterials, encryptWorkspaceText } from '../utils/crypto';
+import {
+  clearDerivedKeyCache,
+  decryptWithKey,
+  decryptWorkspaceText,
+  deriveUnlockMaterials,
+  encryptWorkspaceText,
+} from '../utils/crypto';
 import { navigateWithTransition } from '../utils/navigation';
 import { formatRemaining } from '../utils/time';
 
@@ -452,17 +458,18 @@ export function WorkspaceView() {
     updateActive({ title: title.slice(0, 40), saveState: 'dirty', error: undefined });
   }
 
-  async function saveWorkspace(options: SaveOptions = {}): Promise<boolean> {
+  async function saveWorkspace(options: SaveOptions = {}): Promise<{ ok: boolean; error?: string }> {
     if (!canEdit) {
-      toast.warning('工作区尚未就绪，暂不可保存');
-      return false;
+      const error = '工作区尚未就绪，暂不可保存';
+      toast.warning(error);
+      return { ok: false, error };
     }
 
     const storeState = useNoteStore.getState();
     const currentTabs = storeState.tabs.filter((tab) => tab.noteId === noteId);
     const currentActive = currentTabs.find((tab) => tab.localId === storeState.activeId) || currentTabs[0];
     if (!currentActive || currentActive.saveState === 'saving') {
-      return false;
+      return { ok: false, error: '当前正在保存中，请稍候' };
     }
 
     const ttlValue = options.ttlOverride || currentActive.ttl;
@@ -489,9 +496,10 @@ export function WorkspaceView() {
     const plainBytes = payloadEncoder.encode(serializedPayload).byteLength;
     const estimatedCipherLength = Math.ceil(((plainBytes + 16) * 4) / 3);
     if (estimatedCipherLength > MAX_CIPHERTEXT_LENGTH) {
+      const error = '内容超过单次保存上限（约 380 KB），请精简或拆分后再保存';
       setSaveSignal((prev) => ({ kind: 'error', seq: (prev?.seq ?? 0) + 1 }));
-      toast.error('内容超过单次保存上限（约 380 KB），请精简或拆分后再保存');
-      return false;
+      toast.error(error);
+      return { ok: false, error };
     }
 
     updateWorkspace(currentActive.noteId, { saveState: 'saving', error: undefined });
@@ -500,6 +508,9 @@ export function WorkspaceView() {
     }, 250);
 
     try {
+      if (isPasswordChange) {
+        clearDerivedKeyCache(currentActive.noteId);
+      }
       const encrypted = await encryptWorkspaceText(serializedPayload, currentActive.noteId, {
         password: nextPassword,
         reuseSalt,
@@ -539,7 +550,7 @@ export function WorkspaceView() {
       });
       setSaveSignal((prev) => ({ kind: 'success', seq: (prev?.seq ?? 0) + 1 }));
       toast.success('保存成功', { id: SAVE_TOAST_ID });
-      return true;
+      return { ok: true };
     } catch (error) {
       if (error instanceof ApiError && error.status === 409) {
         setConflictState({
@@ -552,7 +563,7 @@ export function WorkspaceView() {
         });
         setSaveSignal((prev) => ({ kind: 'error', seq: (prev?.seq ?? 0) + 1 }));
         toast.warning(error.message, { id: SAVE_TOAST_ID });
-        return false;
+        return { ok: false, error: error.message };
       }
 
       if (error instanceof ApiError && error.status === 403) {
@@ -563,7 +574,7 @@ export function WorkspaceView() {
         });
         setSaveSignal((prev) => ({ kind: 'error', seq: (prev?.seq ?? 0) + 1 }));
         toast.error(message, { id: SAVE_TOAST_ID });
-        return false;
+        return { ok: false, error: message };
       }
 
       const message = error instanceof Error ? error.message : '保存失败';
@@ -573,7 +584,7 @@ export function WorkspaceView() {
       });
       setSaveSignal((prev) => ({ kind: 'error', seq: (prev?.seq ?? 0) + 1 }));
       toast.error(message, { id: SAVE_TOAST_ID });
-      return false;
+      return { ok: false, error: message };
     } finally {
       window.clearTimeout(savingTimer);
     }
@@ -588,10 +599,15 @@ export function WorkspaceView() {
   async function saveManagedPassword(password: string) {
     if (!canEdit || dialogSubmitting) return;
     setDialogSubmitting(true);
+    setPasswordError('');
     try {
-      const saved = await saveWorkspace({ passwordOverride: password, passwordProtectedOverride: true });
+      const result = await saveWorkspace({ passwordOverride: password, passwordProtectedOverride: true });
+      if (!result.ok) {
+        setPasswordError(result.error || '密码保存失败，请稍后重试');
+        return;
+      }
       closePasswordDialog();
-      if (saved) toast.success('访问密码已保存并生效', { id: SAVE_TOAST_ID });
+      toast.success('访问密码已保存并生效', { id: SAVE_TOAST_ID });
     } finally {
       setDialogSubmitting(false);
     }
@@ -600,10 +616,15 @@ export function WorkspaceView() {
   async function removePassword() {
     if (!canEdit || dialogSubmitting) return;
     setDialogSubmitting(true);
+    setPasswordError('');
     try {
-      const saved = await saveWorkspace({ passwordOverride: '', passwordProtectedOverride: false });
+      const result = await saveWorkspace({ passwordOverride: '', passwordProtectedOverride: false });
+      if (!result.ok) {
+        setPasswordError(result.error || '移除密码失败，请稍后重试');
+        return;
+      }
       closePasswordDialog();
-      if (saved) toast.success('访问密码已移除', { id: SAVE_TOAST_ID });
+      toast.success('访问密码已移除', { id: SAVE_TOAST_ID });
     } finally {
       setDialogSubmitting(false);
     }
@@ -655,9 +676,17 @@ export function WorkspaceView() {
 
   function updateTtl(ttl: TtlPreset) {
     if (!canEdit) return;
+    if (ttl === activeTab.ttl) return;
     const option = ttlOptions.find((item) => item.value === ttl);
-    updateWorkspace(activeTab.noteId, { ttl, burnAfterRead: Boolean(option?.burn), saveState: 'dirty' });
-    void saveWorkspace({ ttlOverride: ttl });
+    const hasPersistedOrContent = activeTab.version > 0 || workspaceTabs.some((tab) => tab.content.length > 0);
+    updateWorkspace(activeTab.noteId, {
+      ttl,
+      burnAfterRead: Boolean(option?.burn),
+      ...(hasPersistedOrContent ? { saveState: 'dirty' as const, error: undefined } : {}),
+    });
+    if (option) {
+      toast.info(`已切换为「${option.label}」，保存后生效`);
+    }
   }
 
   function handleRefresh(skipConfirm = false) {
@@ -677,6 +706,7 @@ export function WorkspaceView() {
 
     try {
       await burnNote(noteId, activeTab.authToken);
+      clearDerivedKeyCache(noteId);
       setDestroyConfirmOpen(false);
       abortControllerRef.current?.abort();
       toast.dismiss(LOAD_TOAST_ID);
@@ -700,6 +730,7 @@ export function WorkspaceView() {
       setLeaveConfirmOpen(true);
       return;
     }
+    clearDerivedKeyCache();
     setLeaveConfirmOpen(false);
     abortControllerRef.current?.abort();
     toast.dismiss(LOAD_TOAST_ID);

@@ -81,7 +81,7 @@ export function Header({
   return (
     <Card
       aria-label="顶部工具栏"
-      className="sticky top-2 z-30 gap-0 bg-card/95 py-3 shadow-xs backdrop-blur-sm sm:top-4"
+      className="gap-0 bg-card/95 py-3 shadow-xs backdrop-blur-sm"
       role="banner"
     >
       <CardContent className="flex flex-col gap-3 px-3 sm:px-4 lg:flex-row lg:items-center">

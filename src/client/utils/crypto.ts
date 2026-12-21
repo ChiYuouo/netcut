@@ -15,7 +15,9 @@ const AES_PARAMS = { name: 'AES-GCM', length: 256 } as const;
 const PBKDF2_ITERATIONS = 600_000;
 const SALT_BYTES = 16;
 const IV_BYTES = 12;
+const MAX_DERIVED_KEY_CACHE_SIZE = 8;
 const encoder = new TextEncoder();
+const derivedKeyCache = new Map<string, { noteId: string; materials: UnlockMaterials }>();
 
 export async function encryptWorkspaceText(
   plainText: string,
@@ -124,6 +126,18 @@ function encryptionParams(iv: ArrayBuffer, noteId: string): AesGcmParams {
   };
 }
 
+export function clearDerivedKeyCache(noteId?: string): void {
+  if (!noteId) {
+    derivedKeyCache.clear();
+    return;
+  }
+  for (const [key, entry] of derivedKeyCache.entries()) {
+    if (entry.noteId === noteId) {
+      derivedKeyCache.delete(key);
+    }
+  }
+}
+
 async function deriveWorkspaceSecrets(
   secret: string,
   salt: ArrayBuffer,
@@ -132,6 +146,15 @@ async function deriveWorkspaceSecrets(
 ): Promise<UnlockMaterials> {
   if (!Number.isInteger(iterations) || iterations < 300_000 || iterations > 1_000_000) {
     throw new Error('Unsupported key derivation parameters');
+  }
+
+  const cacheKey = await buildDerivedKeyCacheKey(secret, salt, noteId, iterations);
+  const cached = derivedKeyCache.get(cacheKey);
+  if (cached) {
+    // Refresh insertion order for lightweight LRU eviction.
+    derivedKeyCache.delete(cacheKey);
+    derivedKeyCache.set(cacheKey, cached);
+    return cached.materials;
   }
 
   const baseKey = await crypto.subtle.importKey('raw', encoder.encode(secret), 'PBKDF2', false, ['deriveBits']);
@@ -172,10 +195,30 @@ async function deriveWorkspaceSecrets(
     256,
   );
 
-  return {
+  const materials: UnlockMaterials = {
     encKey,
     authToken: toBase64Url(authBits),
   };
+
+  if (derivedKeyCache.size >= MAX_DERIVED_KEY_CACHE_SIZE) {
+    const oldestKey = derivedKeyCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      derivedKeyCache.delete(oldestKey);
+    }
+  }
+  derivedKeyCache.set(cacheKey, { noteId, materials });
+
+  return materials;
+}
+
+async function buildDerivedKeyCacheKey(
+  secret: string,
+  salt: ArrayBuffer,
+  noteId: string,
+  iterations: number,
+): Promise<string> {
+  const secretDigest = await crypto.subtle.digest('SHA-256', encoder.encode(secret));
+  return `${noteId}\0${iterations}\0${toBase64Url(salt)}\0${toBase64Url(secretDigest)}`;
 }
 
 function toBase64Url(value: ArrayBuffer | Uint8Array): string {
