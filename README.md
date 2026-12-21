@@ -4,7 +4,7 @@
 
 **运行在 Cloudflare Workers + D1 上的端到端加密云剪贴板**
 
-输入同一个专属名称即可跨设备同步多个便签；内容在浏览器完成加密后再上传，支持密码保护、原子阅后即焚与多端并发冲突检测。
+输入同一个名称即可跨设备同步多个便签。内容在浏览器完成加密后再上传，支持密码保护、原子阅后即焚、本地草稿防丢与 PWA 安装。
 
 ![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-F38020?style=flat-square&logo=cloudflare&logoColor=white)
 ![Cloudflare D1](https://img.shields.io/badge/Cloudflare-D1-F38020?style=flat-square&logo=sqlite&logoColor=white)
@@ -12,6 +12,7 @@
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?style=flat-square&logo=typescript&logoColor=white)
 ![Hono](https://img.shields.io/badge/Hono-4.7-E36002?style=flat-square)
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4.3-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)
+![PWA](https://img.shields.io/badge/PWA-Ready-5A0FC8?style=flat-square)
 
 </div>
 
@@ -19,21 +20,21 @@
 
 ## 核心特性
 
-- **浏览器端加密**：基于原生 Web Crypto API，使用每条记录独立的随机 `salt` + PBKDF2-SHA-256（600,000 次迭代）+ AES-256-GCM，并将 `noteId` 绑定为认证附加数据（AAD）。
-- **HKDF 密钥隔离与写删鉴权**：由主密钥通过 HKDF 隔离派生加密密钥与服务端鉴权令牌（`X-Auth-Token`）；设置密码后，读取密文、修改、覆盖或销毁均需校验令牌，服务端仅保存其 `SHA-256` 哈希。
-- **服务端原子阅后即焚**：支持无密码确认弹窗与密码解锁双重防护，通过 `DELETE ... RETURNING` 在服务端原子读取并立即销毁记录，防止链接预加载或并发重复读取。
-- **乐观锁并发控制**：保存时携带版本号，多设备同时编辑触发冲突（`409`）时提示「拉取云端最新」或「覆盖云端（强制保存）」。
-- **多便签工作区与顺手交互**：同一名称下支持多标签页、自定义便签标题、`Ctrl+S` / `Cmd+S` 快捷保存、未保存离开提醒、一键复制与二维码分享、文件导出与彻底销毁工作区。
-- **边缘无服务器零运维**：前后端同源部署在单一 Cloudflare Worker，数据存于 D1，内置每日 Cron 自动清理过期便签（最长保留 7 天，支持 `1 小时 / 1 天 / 3 天 / 7 天 / 阅后即焚`）。
+- **浏览器端加密**：原生 Web Crypto API，使用随机 `salt` + `PBKDF2-SHA-256`（600,000 次）+ `AES-256-GCM`，并将 `noteId` 绑定为 AAD。会话内缓存派生密钥，计算全程在浏览器完成，不消耗 Cloudflare CPU。
+- **密码保护与鉴权**：通过 HKDF 隔离派生加密密钥与 `X-Auth-Token`，设密后读写删均需校验令牌，服务端仅保存其 `SHA-256` 哈希。
+- **原子阅后即焚**：服务端使用 `DELETE ... RETURNING` 原子读取并立即销毁，防止链接预加载或并发重复查看。
+- **多标签与并发控制**：同一名称下支持多便签页、乐观锁冲突检测（`409`），底部实时显示工作区容量占用（加密前约 `384 KB`）。
+- **防丢与高频交互**：手动上云 + 本地草稿暂存与恢复、最近访问快捷入口、`Ctrl+S` / `Cmd+S` 保存、二维码分享与 `.txt` 导出。
+- **PWA & 零运维**：支持安装到桌面与手机主屏幕（`/api/*` 永不缓存）；前后端同源部署在单一 Worker + D1，内置每日 Cron 自动清理过期数据（支持 `1 小时 / 1 天 / 3 天 / 7 天 / 阅后即焚`）。
 
 ---
 
-## 加密与安全设计
+## 加密与安全
 
 ```text
   noteId (+ 可选密码) + 16B 随机 salt
                   │
-                  ▼  PBKDF2-SHA-256 (600,000 次)
+                  ▼  PBKDF2-SHA-256 (600,000 次，浏览器本地)
              256-bit 主密钥
                   │
         ┌─────────┴─────────┐  HKDF-SHA-256
@@ -42,77 +43,36 @@
    (仅留在浏览器)        │  SHA-256
         │                   ▼
         ▼              服务端 auth_hash
-   密文 + IV ──────►  Cloudflare D1
+    密文 + IV ─────►  Cloudflare D1
 ```
 
-- **同源收敛与安全响应头**：API 默认同源访问，统一附带 `Referrer-Policy: no-referrer`、`X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY` 与严格 `Content-Security-Policy`。
-- **请求体与大小保护**：单次加密内容上限 `512 KB`（请求体上限 `600 KB`），前端预检与服务端校验双重拦截。
-- **安全边界说明**：
-  - 未设置访问密码时，仅凭名称即可跨设备读取和修改；**敏感信息请务必设置访问密码**或使用高熵随机名称。
-  - 若面向公网开放部署，建议在 Cloudflare 控制台为 `/api/*` 按需配置 WAF Rate Limiting 规则以防在线枚举与暴力试错。
+- 默认同源部署，统一附带 `Referrer-Policy: no-referrer`、`X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY` 与严格 `Content-Security-Policy`（含 `manifest-src 'self'`、`worker-src 'self'`）。
+- 敏感内容请设置访问密码或使用随机名称；设密与阅后即焚工作区不会写入本地明文草稿。
+- 若面向公网开放，建议在 Cloudflare 控制台为 `/api/*` 开启 WAF Rate Limiting。
 
 ---
 
-## 技术栈
+## 部署到你的 Cloudflare
 
-| 领域 | 选型 |
-| --- | --- |
-| 前端框架 | React 19、TypeScript、React Router 7、Zustand 5 |
-| 样式与组件 | Tailwind CSS 4、Radix UI（含 Sheet 移动端抽屉）、Sonner（Toast）、Lucide React、`qrcode.react` |
-| 边缘后端 | Cloudflare Workers、Hono 4 |
-| 数据存储 | Cloudflare D1（SQLite）+ Workers Cron Triggers |
-| 构建工具 | Vite 8、Wrangler 4 |
+只需一个 Cloudflare 账号（免费版即可运行）和 Node.js `20.19+`（运行单元测试需 `22.6+`）：
 
----
+### 1. 安装依赖并创建配置
 
-## 快速开始（本地开发）
-
-### 环境要求
-
-- Node.js `20.19` 或更高版本
-- Cloudflare 账号（用于后续部署或远程 D1 操作）
-
-### 1. 安装依赖并生成本地配置
-
-`wrangler.jsonc` 已被 `.gitignore` 忽略，不会提交到版本库：
-
-```powershell
-npm.cmd ci
-Copy-Item wrangler.example.jsonc wrangler.jsonc
+```bash
+npm ci
+cp wrangler.example.jsonc wrangler.jsonc
 ```
 
-### 2. 初始化本地 D1 数据库并启动服务
+> Windows PowerShell 可使用：`Copy-Item wrangler.example.jsonc wrangler.jsonc`
 
-```powershell
-npm.cmd run db:migrate:local
-npm.cmd run dev
-```
+### 2. 登录并创建 D1 数据库
 
-启动后访问 `http://127.0.0.1:8787`（包含完整前端页面与 Worker API）。如果只需要调试前端界面样式，也可运行：
-
-```powershell
-npm.cmd run preview:frontend
-```
-
----
-
-## 部署到 Cloudflare
-
-### 首次部署
-
-1. 登录 Cloudflare：
-
-```powershell
+```bash
 npx wrangler login
-```
-
-2. 创建你的 D1 数据库：
-
-```powershell
 npx wrangler d1 create netcut-notes
 ```
 
-3. 复制 `wrangler.example.jsonc` 为 `wrangler.jsonc`（如已创建可跳过），将命令输出的 `database_id` 填入 `wrangler.jsonc`：
+将终端输出的 `database_id` 填入 `wrangler.jsonc`：
 
 ```jsonc
 {
@@ -120,53 +80,61 @@ npx wrangler d1 create netcut-notes
     {
       "binding": "DB",
       "database_name": "netcut-notes",
-      "database_id": "替换为新创建数据库的 ID"
+      "database_id": "替换为你的 database_id"
     }
   ]
 }
 ```
 
-4. 应用远程数据库迁移并构建部署：
+### 3. 初始化远程数据库并部署
 
-```powershell
-npm.cmd run db:migrate:remote
-npm.cmd run check
-npm.cmd run deploy
+```bash
+npm run db:migrate:remote
+npm run check
+npm run deploy
 ```
 
-部署完成后，终端会输出 Worker 访问地址（可在 Cloudflare 控制台绑定自定义域名）。
+部署完成后会输出 Worker 地址，也可在 Cloudflare 控制台绑定自定义域名。
 
 ### 后续更新
 
-- **普通代码更新**：
-
-```powershell
-npm.cmd run check
-npm.cmd run deploy
-```
-
-- **新增了 `migrations/` 迁移文件时**，请先执行远程迁移再部署：
-
-```powershell
-npm.cmd run db:migrate:remote
-npm.cmd run deploy
+```bash
+npm run db:migrate:remote  # 仅在新增 migrations/ 时需要
+npm run check
+npm run deploy
 ```
 
 ---
 
-## 常用脚本
+## 本地开发与常用命令
+
+```bash
+npm run db:migrate:local
+npm run dev
+```
+
+启动后访问 `http://127.0.0.1:8787`。
 
 | 命令 | 说明 |
 | --- | --- |
-| `npm.cmd run dev` | 构建前端并启动本地 Workers + D1 开发服务（`127.0.0.1:8787`） |
-| `npm.cmd run preview:frontend` | 仅启动 Vite 前端热更新预览（`127.0.0.1:5173`） |
-| `npm.cmd run typecheck` | 执行 `tsc --noEmit` 类型检查 |
-| `npm.cmd test` | 运行加解密与 Worker API 单元测试 |
-| `npm.cmd run build` | 执行 Vite 生产构建，输出至 `dist/` |
-| `npm.cmd run check` | 依次执行类型检查与生产构建 |
-| `npm.cmd run db:migrate:local` | 对本地 D1 应用数据库迁移 |
-| `npm.cmd run db:migrate:remote` | 对远程 D1 应用数据库迁移 |
-| `npm.cmd run deploy` | 构建并部署至 Cloudflare Workers |
+| `npm run dev` | 构建前端并启动本地 Worker + D1 服务 |
+| `npm run preview:frontend` | 仅启动 Vite 前端热更新预览 |
+| `npm run typecheck` | 执行客户端与 Worker 类型检查 |
+| `npm test` | 运行加解密、Worker API、草稿、最近访问与容量测试 |
+| `npm run build` | 构建前端产物至 `dist/` |
+| `npm run check` | 类型检查 + 生产构建 |
+| `npm run deploy` | 构建并部署到 Cloudflare Workers |
+
+---
+
+## 技术栈
+
+| 领域 | 选型 |
+| --- | --- |
+| 前端 | React 19、TypeScript、React Router 7、Zustand 5 |
+| 界面 | Tailwind CSS 4、Radix UI、Sonner、Lucide React、`qrcode.react` |
+| 后端与存储 | Cloudflare Workers、Hono 4、Cloudflare D1、Cron Triggers |
+| 工具 | Vite 8、Wrangler 4、Node Test Runner |
 
 ---
 
@@ -175,10 +143,11 @@ npm.cmd run deploy
 | 方法与路径 | 说明 |
 | --- | --- |
 | `GET /api/health` | 健康检查 |
-| `GET /api/notes/:id` | 读取公开便签密文；受密码保护或阅后即焚便签仅返回元数据（`locked: true`），不销毁数据 |
-| `POST /api/notes/:id/access` | 校验 `X-Auth-Token` 并获取受保护密文；若为阅后即焚则通过 `DELETE ... RETURNING` 原子销毁 |
-| `PUT /api/notes/:id` | 创建或更新便签，支持乐观锁（`expected_version` / `force`）与密码鉴权校验 |
-| `DELETE /api/notes/:id` | 校验密码令牌后彻底删除云端工作区 |
+| `POST /api/notes` | 创建新便签（`id` 已存在返回 `409`） |
+| `GET /api/notes/:id` | 读取公开密文；设密或阅后即焚仅返回元数据 |
+| `POST /api/notes/:id/access` | 校验令牌并获取密文；阅后即焚将原子销毁 |
+| `PUT /api/notes/:id` | 创建或更新便签，支持乐观锁与密码鉴权 |
+| `DELETE /api/notes/:id` | 校验密码令牌后彻底删除工作区 |
 
 ---
 
@@ -187,18 +156,18 @@ npm.cmd run deploy
 ```text
 netcut/
 ├── migrations/
-│   └── 0001_create_notes.sql          # Cloudflare D1 表结构与索引初始化脚本
+│   └── 0001_create_notes.sql    # D1 表结构与索引
+├── public/                      # manifest.webmanifest、sw.js 与 PWA 图标
 ├── src/
-│   ├── index.ts                       # Cloudflare Worker + Hono API 与 Cron 清理入口
+│   ├── index.ts                 # Worker + Hono API 与 Cron 清理
 │   └── client/
-│       ├── api.ts                     # 前端 API 封装与错误类型
-│       ├── App.tsx                    # 路由与全局 Toaster 配置
-│       ├── styles.css                 # Tailwind 与动效样式变量
-│       ├── components/                # Header、EditorPane、Sidebar、PasswordDialog、MobileActionSheet 与 ui/ 原语
-│       ├── store/                     # Zustand 工作区与标签状态管理
-│       ├── utils/                     # Web Crypto 加解密、HKDF 派生与时间格式化
-│       └── views/                     # 首页（HomeView）与工作台（WorkspaceView）
-├── index.html                         # 前端页面入口
-├── package.json                       # 依赖与脚本定义
-└── wrangler.example.jsonc             # Wrangler 部署配置模板
+│       ├── api.ts               # API 封装与错误类型
+│       ├── components/          # 顶栏、编辑器、侧栏、弹窗与 ui/ 原语
+│       ├── store/               # Zustand 工作区状态
+│       ├── utils/               # 加解密缓存、草稿、最近访问、容量与时间工具
+│       └── views/               # 首页与工作台
+├── tests/                       # 核心单元测试
+├── index.html
+├── package.json
+└── wrangler.example.jsonc
 ```
