@@ -11,7 +11,7 @@
 ![React 19](https://img.shields.io/badge/React-19-61DAFB?style=flat-square&logo=react&logoColor=black)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?style=flat-square&logo=typescript&logoColor=white)
 ![Hono](https://img.shields.io/badge/Hono-4.7-E36002?style=flat-square)
-![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-3.4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4.3-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)
 
 </div>
 
@@ -58,7 +58,7 @@
 | 领域 | 选型 |
 | --- | --- |
 | 前端框架 | React 19、TypeScript、React Router 7、Zustand 5 |
-| 样式与组件 | Tailwind CSS 3、Radix UI 、Vaul（移动端抽屉）、Sonner（Toast）、Lucide React、`qrcode.react` |
+| 样式与组件 | Tailwind CSS 4、Radix UI（含 Sheet 移动端抽屉）、Sonner（Toast）、Lucide React、`qrcode.react` |
 | 边缘后端 | Cloudflare Workers、Hono 4 |
 | 数据存储 | Cloudflare D1（SQLite）+ Workers Cron Triggers |
 | 构建工具 | Vite 8、Wrangler 4 |
@@ -161,6 +161,7 @@ npm.cmd run deploy
 | `npm.cmd run dev` | 构建前端并启动本地 Workers + D1 开发服务（`127.0.0.1:8787`） |
 | `npm.cmd run preview:frontend` | 仅启动 Vite 前端热更新预览（`127.0.0.1:5173`） |
 | `npm.cmd run typecheck` | 执行 `tsc --noEmit` 类型检查 |
+| `npm.cmd test` | 运行加解密与 Worker API 单元测试 |
 | `npm.cmd run build` | 执行 Vite 生产构建，输出至 `dist/` |
 | `npm.cmd run check` | 依次执行类型检查与生产构建 |
 | `npm.cmd run db:migrate:local` | 对本地 D1 应用数据库迁移 |
