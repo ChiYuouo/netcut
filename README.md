@@ -13,6 +13,7 @@
 ![Hono](https://img.shields.io/badge/Hono-4.7-E36002?style=flat-square)
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4.3-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)
 ![PWA](https://img.shields.io/badge/PWA-Ready-5A0FC8?style=flat-square)
+![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg?style=flat-square)
 
 </div>
 
@@ -104,6 +105,15 @@ npm run check
 npm run deploy
 ```
 
+### 使用 Git 自动部署（可选）
+
+如果通过 Cloudflare Workers 的 Git 集成自动构建（无需把 `wrangler.jsonc` 提交到仓库）：
+
+1. 在 Worker 的 **Settings → Builds → Build variables** 中添加 `D1_DATABASE_ID`（填入你的 D1 `database_id`，建议加密保存）。
+2. 将 **Build command** 设为 `npm run build:ci`，**Deploy command** 保持 `npx wrangler deploy`。
+
+> 首次部署前仍需在本地执行一次 `npm run db:migrate:remote` 初始化数据库表结构；若后续新增 `migrations/`，也需手动执行迁移。
+
 ---
 
 ## 本地开发与常用命令
@@ -122,6 +132,7 @@ npm run dev
 | `npm run typecheck` | 执行客户端与 Worker 类型检查 |
 | `npm test` | 运行加解密、Worker API、草稿、最近访问与容量测试 |
 | `npm run build` | 构建前端产物至 `dist/` |
+| `npm run build:ci` | 从 `D1_DATABASE_ID` 生成 `wrangler.jsonc` 并执行构建（用于 CI） |
 | `npm run check` | 类型检查 + 生产构建 |
 | `npm run deploy` | 构建并部署到 Cloudflare Workers |
 
@@ -171,3 +182,11 @@ netcut/
 ├── package.json
 └── wrangler.example.jsonc
 ```
+
+---
+
+## 开源协议
+
+本项目基于 [GNU Affero General Public License v3.0 (AGPL-3.0)](./LICENSE) 开源。
+
+Copyright (C) 2026 ChiYuouo

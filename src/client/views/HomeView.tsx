@@ -190,6 +190,19 @@ export function HomeView() {
           </CardContent>
         </Card>
       </section>
+
+      <footer className="mx-auto flex w-full max-w-6xl items-center justify-center gap-2 text-xs text-muted-foreground">
+        <span>AGPL-3.0</span>
+        <span aria-hidden="true">·</span>
+        <a
+          className="underline-offset-4 transition-colors hover:text-foreground hover:underline"
+          href="https://github.com/ChiYuouo/netcut"
+          rel="noopener noreferrer"
+          target="_blank"
+        >
+          源码仓库
+        </a>
+      </footer>
     </main>
   );
 }
