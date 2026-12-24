@@ -123,7 +123,7 @@ export const useNoteStore = create<NoteStore>((set, get) => ({
       content: item.content,
       title: item.title || `标签 ${index + 1}`,
       passwordProtected: Boolean(payload.passwordProtected || patch.passwordProtected),
-      shareUrl: buildShareUrl(noteId, ''),
+      shareUrl: buildShareUrl(noteId),
       saveState: 'saved' as SaveState,
     }));
     const activePageId = payload.activePageId || workspaceTabs[0]?.pageId;
@@ -193,7 +193,7 @@ function createBlankTab(noteId: string, title: string, pageId = createNoteId(), 
     isOwner: true,
     passwordProtected: false,
     version: 0,
-    shareUrl: buildShareUrl(noteId, ''),
+    shareUrl: buildShareUrl(noteId),
     saveState: 'idle',
   };
 }
@@ -204,7 +204,7 @@ function mergeTab(tab: NoteTab, patch: Partial<NoteTab>): NoteTab {
     next.burnAfterRead = patch.ttl === 'burn';
   }
   if (patch.noteId !== undefined) {
-    next.shareUrl = buildShareUrl(next.noteId, '');
+    next.shareUrl = buildShareUrl(next.noteId);
   }
   return next;
 }

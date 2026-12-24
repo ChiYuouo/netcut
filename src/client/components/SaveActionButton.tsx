@@ -113,7 +113,6 @@ export function SaveActionButton({
         <Button
           aria-busy={visualState === 'pending'}
           className="shrink-0"
-          data-state={visualState}
           disabled={disabled || visualState === 'pending'}
           onClick={onSave}
           type="button"

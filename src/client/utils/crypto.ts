@@ -95,11 +95,11 @@ export function createNoteId(): string {
   return toBase64Url(crypto.getRandomValues(new Uint8Array(16))).slice(0, 22);
 }
 
-export function buildShareUrl(noteId: string, key: string): string {
+export function buildShareUrl(noteId: string): string {
   const url = new URL(window.location.href);
   url.pathname = `/${noteId}`;
   url.search = '';
-  url.hash = key ? `key=${encodeURIComponent(key)}` : '';
+  url.hash = '';
   return url.toString();
 }
 
